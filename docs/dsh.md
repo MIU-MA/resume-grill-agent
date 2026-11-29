@@ -11,7 +11,7 @@ DSH 的“插件 → 添加插件 → 安装第三方插件”可以安装 npm �
 也可以用 CLI 安装，将示例路径换成实际下载位置。
 
 ```powershell
-dsh plugin --profile desktop add 'C:/Downloads/resume-grill-agent-0.4.5.tgz'
+dsh plugin --profile desktop add 'C:/Downloads/resume-grill-agent-0.4.6.tgz'
 ```
 
 Web 版将 `desktop` 换成 `web`。升级时用同一入口安装新版 `.tgz`，完全退出 DSH（包括托盘菜单里的「退出」）后重新打开。安装包包含构建后的 Host、React 卡片、字体和插件声明，安装时仍需下载运行依赖。
