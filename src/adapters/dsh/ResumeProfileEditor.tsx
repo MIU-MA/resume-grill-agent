@@ -1,3 +1,4 @@
+import { AnalysisBadge } from "./AnalysisBadge.js";
 import type { NativeView } from "./views.js";
 import {
   CONTACT_LABELS,
@@ -42,6 +43,9 @@ export function ResumeProfileEditor({
       <p>
         从简历原文解析，先核对再用于不同官网。没有依据的字段留空；这里的补充不会改写原简历。
       </p>
+      <AnalysisBadge meta={view.profile.analysisMeta}/>
+      {view.llmEnabled && <button disabled={busy || dirty} onClick={() => void run({ action: "profile", resumeId: view.resume.id, jobId: view.jobId,
+        goalId: view.goalId, reparse: true, forceRefresh: true })}>用 LLM 重新解析</button>}
       <p role="status">
         {view.profile.confirmedAt
           ? dirty

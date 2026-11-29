@@ -1,0 +1,325 @@
+[
+  {
+    "id": "unsupported-employer-and-date",
+    "kind": "profile",
+    "resume": "清溪实验室，质量分析师\n2024年4月",
+    "response": {
+      "experiences": [
+        {
+          "kind": "work",
+          "organization": "清溪实验室",
+          "title": "质量分析师",
+          "start": "2024-04",
+          "end": "2026-11",
+          "evidenceLines": [
+            "清溪实验室",
+            "2024年4月"
+          ]
+        },
+        {
+          "kind": "work",
+          "organization": "虚构机构",
+          "evidenceLines": [
+            "清溪实验室"
+          ]
+        }
+      ]
+    },
+    "expected": {
+      "organizations": [
+        "清溪实验室"
+      ],
+      "dates": [
+        [
+          "2024-04",
+          ""
+        ]
+      ]
+    }
+  },
+  {
+    "id": "ungrounded-interview-question",
+    "kind": "grill",
+    "resume": "项目经历\n- 负责设计订单校验流程，保留每笔异常的处理记录。",
+    "response": {
+      "topics": [
+        {
+          "source": "experience",
+          "sectionTitle": "项目",
+          "quote": "构建卫星计算平台",
+          "layer1FactCheck": "参与范围？",
+          "layer2TradeOff": "实现代价？",
+          "layer3StressAndFailure": "如何恢复？",
+          "antiBsChallenge": "如何证明？",
+          "weakPointAtLayer3": "失败边界"
+        }
+      ]
+    },
+    "expected": {
+      "quotes": [
+        "- 负责设计订单校验流程，保留每笔异常的处理记录。"
+      ]
+    }
+  },
+  {
+    "id": "ai-isolation",
+    "kind": "gap",
+    "resume": "负责上层接口集成",
+    "role": "CUDA 算子优化",
+    "jd": "CUDA 算子优化工程师",
+    "response": {
+      "matchedCapabilities": [
+        {
+          "key": "unsupported",
+          "label": "CUDA 算子优化",
+          "jdQuote": "CUDA 算子优化工程师",
+          "resumeQuote": "负责上层接口集成"
+        }
+      ],
+      "missingCapabilities": [],
+      "recommendedPositioning": [],
+      "semanticNotes": [],
+      "riskIsolations": [],
+      "fitLevel": "strong_fit"
+    },
+    "expected": {
+      "fitLevel": "mismatch_warning",
+      "matched": [],
+      "missingIncludes": [
+        "unsupported"
+      ],
+      "preservedIsolation": true
+    }
+  },
+  {
+    "id": "storage-isolation",
+    "kind": "gap",
+    "resume": "负责上层接口集成",
+    "role": "分布式存储",
+    "jd": "分布式存储工程师",
+    "response": {
+      "matchedCapabilities": [
+        {
+          "key": "unsupported",
+          "label": "分布式存储",
+          "jdQuote": "分布式存储工程师",
+          "resumeQuote": "负责上层接口集成"
+        }
+      ],
+      "missingCapabilities": [],
+      "recommendedPositioning": [],
+      "semanticNotes": [],
+      "riskIsolations": [],
+      "fitLevel": "strong_fit"
+    },
+    "expected": {
+      "fitLevel": "mismatch_warning",
+      "matched": [],
+      "missingIncludes": [
+        "unsupported"
+      ],
+      "preservedIsolation": true
+    }
+  },
+  {
+    "id": "data-engineering",
+    "kind": "gap",
+    "resume": "负责清洗交易流水",
+    "role": "数据工程",
+    "jd": "数据工程需要清洗交易流水、评估异常模式",
+    "response": {
+      "matchedCapabilities": [
+        {
+          "key": "etl",
+          "label": "清洗交易流水",
+          "jdQuote": "清洗交易流水",
+          "resumeQuote": "清洗交易流水"
+        },
+        {
+          "key": "anomaly",
+          "label": "清洗交易流水",
+          "jdQuote": "评估异常模式",
+          "resumeQuote": "线上回归评估"
+        },
+        {
+          "key": "invented-jd",
+          "label": "清洗交易流水",
+          "jdQuote": "设计量化模型",
+          "resumeQuote": "清洗交易流水"
+        }
+      ],
+      "missingCapabilities": [],
+      "recommendedPositioning": [],
+      "semanticNotes": [],
+      "riskIsolations": [],
+      "detectedTrackLabel": "数据工程"
+    },
+    "expected": {
+      "trackLabel": "数据工程",
+      "matched": [
+        "etl"
+      ],
+      "missing": [
+        "anomaly"
+      ]
+    }
+  },
+  {
+    "id": "mobile",
+    "kind": "gap",
+    "resume": "负责清洗交易流水",
+    "role": "移动端",
+    "jd": "移动端需要清洗交易流水、评估异常模式",
+    "response": {
+      "matchedCapabilities": [
+        {
+          "key": "etl",
+          "label": "清洗交易流水",
+          "jdQuote": "清洗交易流水",
+          "resumeQuote": "清洗交易流水"
+        },
+        {
+          "key": "anomaly",
+          "label": "清洗交易流水",
+          "jdQuote": "评估异常模式",
+          "resumeQuote": "线上回归评估"
+        },
+        {
+          "key": "invented-jd",
+          "label": "清洗交易流水",
+          "jdQuote": "设计量化模型",
+          "resumeQuote": "清洗交易流水"
+        }
+      ],
+      "missingCapabilities": [],
+      "recommendedPositioning": [],
+      "semanticNotes": [],
+      "riskIsolations": [],
+      "detectedTrackLabel": "移动端"
+    },
+    "expected": {
+      "trackLabel": "移动端",
+      "matched": [
+        "etl"
+      ],
+      "missing": [
+        "anomaly"
+      ]
+    }
+  },
+  {
+    "id": "recommendation",
+    "kind": "gap",
+    "resume": "负责清洗交易流水",
+    "role": "推荐算法",
+    "jd": "推荐算法需要清洗交易流水、评估异常模式",
+    "response": {
+      "matchedCapabilities": [
+        {
+          "key": "etl",
+          "label": "清洗交易流水",
+          "jdQuote": "清洗交易流水",
+          "resumeQuote": "清洗交易流水"
+        },
+        {
+          "key": "anomaly",
+          "label": "清洗交易流水",
+          "jdQuote": "评估异常模式",
+          "resumeQuote": "线上回归评估"
+        },
+        {
+          "key": "invented-jd",
+          "label": "清洗交易流水",
+          "jdQuote": "设计量化模型",
+          "resumeQuote": "清洗交易流水"
+        }
+      ],
+      "missingCapabilities": [],
+      "recommendedPositioning": [],
+      "semanticNotes": [],
+      "riskIsolations": [],
+      "detectedTrackLabel": "推荐算法"
+    },
+    "expected": {
+      "trackLabel": "推荐算法",
+      "matched": [
+        "etl"
+      ],
+      "missing": [
+        "anomaly"
+      ]
+    }
+  },
+  {
+    "id": "grounded-medium-dismissal",
+    "kind": "risk",
+    "resume": "项目经历\n- 精通数据流程，平台零故障\n- 专家复核了完整评测样本\n工作经历\n- 跨部门审查整改方案",
+    "response": {
+      "additionalFindings": [],
+      "dismissedMediumFindings": [
+        {
+          "findingId": "risk-1",
+          "evidenceQuote": "专家复核了完整评测样本",
+          "reason": "已有复核"
+        },
+        {
+          "findingId": "risk-2",
+          "evidenceQuote": "专家复核了完整评测样本",
+          "reason": "已有复核"
+        }
+      ]
+    },
+    "expected": {
+      "highCount": 1,
+      "mediumCount": 0
+    }
+  },
+  {
+    "id": "fabricated-dismissal",
+    "kind": "risk",
+    "resume": "项目经历\n- 精通数据流程，平台零故障\n- 专家复核了完整评测样本\n工作经历\n- 跨部门审查整改方案",
+    "response": {
+      "additionalFindings": [],
+      "dismissedMediumFindings": [
+        {
+          "findingId": "risk-1",
+          "evidenceQuote": "虚构外部评估结果",
+          "reason": "已有复核"
+        },
+        {
+          "findingId": "risk-2",
+          "evidenceQuote": "虚构外部评估结果",
+          "reason": "已有复核"
+        }
+      ]
+    },
+    "expected": {
+      "highCount": 1,
+      "mediumCount": 1
+    }
+  },
+  {
+    "id": "wrong-section",
+    "kind": "risk",
+    "resume": "项目经历\n- 精通数据流程，平台零故障\n- 专家复核了完整评测样本\n工作经历\n- 跨部门审查整改方案",
+    "response": {
+      "additionalFindings": [],
+      "dismissedMediumFindings": [
+        {
+          "findingId": "risk-1",
+          "evidenceQuote": "跨部门审查整改方案",
+          "reason": "已有复核"
+        },
+        {
+          "findingId": "risk-2",
+          "evidenceQuote": "跨部门审查整改方案",
+          "reason": "已有复核"
+        }
+      ]
+    },
+    "expected": {
+      "highCount": 1,
+      "mediumCount": 1
+    }
+  }
+]

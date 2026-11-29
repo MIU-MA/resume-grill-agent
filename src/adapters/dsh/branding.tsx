@@ -1,5 +1,6 @@
 export const brandName = "Resume Grill";
 export const quickEntryName = "求职快开";
+export const llmSettingsName = `${brandName} 模型`;
 export const mailSettingsName = `${brandName} 邮箱`;
 export const moduleSettingsName = `${brandName} 模块`;
 

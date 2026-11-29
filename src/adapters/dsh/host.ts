@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { z } from "zod";
 import { Store } from "../../infrastructure/sqlite-store.js";
 import { Workspace, type Job } from "../../core/workspace.js";
+import { nativeLlm } from "./llm-settings.js";
 import { nativeMail } from "./mail-settings.js";
 import { activeCapabilities, NativeConfig } from "./config.js";
 import { importStagedResume } from "./resume-upload.js";
@@ -85,6 +86,8 @@ export function mount(
   refreshMail?: () => Promise<void>,
   importUpload?: (agent: any, receiptId: string) => Promise<unknown>,
   websiteFill?: WebsiteFill,
+  verifyLlm?: () => Promise<unknown>,
+  refreshLlm?: () => Promise<void>,
 ) {
   for (const operation of operations(workspace))
     ctx.effect(() =>
@@ -209,6 +212,11 @@ export function mount(
               kind: "success",
               text: JSON.stringify({ capabilities: workspace.capabilities }),
             };
+          if (input.action === "test-llm") {
+            if (!verifyLlm) throw new Error("当前宿主未配置模型。");
+            await refreshLlm?.();
+            return { kind: "success", text: JSON.stringify(await verifyLlm()) };
+          }
           if (input.action === "test-mail") {
             requireCapability(workspace, "mail");
             if (!verifyMail) throw new Error("此宿主未提供邮箱连接检查。");
@@ -291,7 +299,8 @@ export async function apply(ctx: Context, config: any) {
     : undefined;
   if (typeof (ctx as any).settings.configure === "function")
     ctx.effect(() => (ctx as any).settings.configure({ auto: false }));
-  const workspace = new Workspace(store, mail?.send, mail?.enabled, active);
+  const llm = await nativeLlm(ctx, config);
+  const workspace = new Workspace(store, mail?.send, mail?.enabled, active, llm.provider);
   if (hasCapability(active, "boss")) {
     const executor = new BossExecutor(join(store.home, "boss-executor"));
     new Boss(workspace).useExecutor(executor);
@@ -306,5 +315,6 @@ export async function apply(ctx: Context, config: any) {
   mount(ctx, workspace, mail?.verify, mail?.refresh,
     (agent, receiptId) => importStagedResume(ctx, workspace, agent, receiptId),
     website && new WebsiteFill(workspace, (jobId, url) => website.open(jobId, url)),
+    llm.verify, llm.refresh,
   );
 }

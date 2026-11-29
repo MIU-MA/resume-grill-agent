@@ -9,7 +9,11 @@ import {
 } from "../domain/resume-profile.js";
 import type { Resume } from "./workspace.js";
 import { readResume } from "../infrastructure/documents.js";
+import type { AnalysisMeta } from "../domain/llm-analysis.js";
+import type { AnalysisOptions } from "./llm-analyzer.js";
+
 export type ResumeProfile = {
+  analysisMeta?: AnalysisMeta;
   id: string;
   resumeId: string;
   sourceHash: string;
@@ -42,24 +46,48 @@ export class ResumeProfiles {
   draft(resumeId: string) {
     const resume = this.workspace.resume(resumeId);
     const [existing] = this.forResume(resume);
-    if (existing) return existing;
+    if (existing?.confirmedAt || existing?.pendingRefresh || existing?.userEdited) return existing;
+    if (existing && !this.workspace.llm?.enabled()) return existing;
+    const result = this.workspace.analyzer.peekProfile(resume.text, parseResumeProfile(resume.text));
+    if (existing) {
+      if (!result.analysisMeta.cached || existing.analysisMeta?.generatedAt === result.analysisMeta.generatedAt) return existing;
+      return this.saveDraftAnalysis(existing, result);
+    }
     const profile: ResumeProfile = {
       id: randomUUID(),
       resumeId,
       sourceHash: hash(resume.text),
-      data: parseResumeProfile(resume.text),
+      ...result,
       createdAt: Date.now(),
       ...(resume.sourcePages ? { sourcePages: resume.sourcePages } : {}),
     };
     this.workspace.store.put("resume-profile", profile);
     return profile;
   }
-  async reparse(resumeId: string) {
+  async draftAsync(resumeId: string, options?: AnalysisOptions) {
+    const draft = this.draft(resumeId);
+    if (options?.forceRefresh && (draft.confirmedAt || draft.pendingRefresh)) return this.reparse(resumeId, options);
+    if (draft.confirmedAt || draft.pendingRefresh) return draft;
+    if (!this.workspace.llm?.enabled() && draft.analysisMeta?.mode === "rules") return draft;
+    const resume = this.workspace.resume(resumeId);
+    const result = await this.workspace.analyzer.enhanceProfile(resume.text, parseResumeProfile(resume.text), options);
+    const [latest] = this.forResume(this.workspace.resume(resumeId));
+    if (latest.id !== draft.id) return latest;
+    return this.saveDraftAnalysis(draft, result);
+  }
+  private saveDraftAnalysis(draft: ResumeProfile, result: Pick<ResumeProfile, "data" | "analysisMeta">) {
+    const changed = JSON.stringify(draft.data) !== JSON.stringify(result.data);
+    const next = { ...draft, ...result, ...(changed ? { id: randomUUID(), createdAt: Date.now() } : {}) };
+    this.workspace.store.put("resume-profile", next);
+    return next;
+  }
+  async reparse(resumeId: string, options?: AnalysisOptions) {
     const resume = this.workspace.resume(resumeId);
     const source = !resume.pdf && /\.pdf$/i.test(resume.original)
       ? await readResume(resume.original) : { text: resume.text, pageCount: resume.sourcePages };
     this.workspace.resume(resumeId);
-    const data = parseResumeProfile(source.text);
+    const result = await this.workspace.analyzer.enhanceProfile(source.text, parseResumeProfile(source.text), options);
+    const data = structuredClone(result.data), analysisMeta = result.analysisMeta;
     const current = this.current(resumeId);
     if (current?.confirmedAt && current.userEdited) {
       const previouslyParsed = parseResumeProfile(resume.text);
@@ -88,7 +116,7 @@ export class ResumeProfiles {
       data.experiences = merged.slice(0, experienceLimit);
     }
     const profile: ResumeProfile = {
-      id: randomUUID(), resumeId, sourceHash: hash(resume.text), data, createdAt: Date.now(),
+      id: randomUUID(), resumeId, sourceHash: hash(resume.text), data, analysisMeta, createdAt: Date.now(),
       pendingRefresh: true,
       ...(current?.confirmedAt && current.userEdited ? { userEdited: true } : {}),
       ...(source.pageCount ? { sourcePages: source.pageCount } : {}),
@@ -118,7 +146,8 @@ export class ResumeProfiles {
       confirmedAt: Date.now(),
       pendingRefresh: undefined,
       userEdited: !!profile.userEdited || JSON.stringify(data) !==
-        JSON.stringify(profile.pendingRefresh ? profile.data : parseResumeProfile(this.workspace.resume(profile.resumeId).text)),
+        JSON.stringify(profile.pendingRefresh || profile.analysisMeta?.mode === "llm-hybrid"
+          ? profile.data : parseResumeProfile(this.workspace.resume(profile.resumeId).text)),
     };
     this.workspace.store.put("resume-profile", next);
     return next;

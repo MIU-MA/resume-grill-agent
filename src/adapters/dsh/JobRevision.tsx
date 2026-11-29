@@ -1,3 +1,4 @@
+import { AnalysisBadge } from "./AnalysisBadge.js";
 import { useEditDraft } from "./use-edit-draft.js";
 import type { NativeView } from "./views.js";
 import { isBossSource } from "../../domain/boss.js";
@@ -17,6 +18,10 @@ export function JobRevision({
   );
   return (
     <>
+      <AnalysisBadge meta={view.jdGapAnalysis?.analysisMeta}/>
+      {view.llmEnabled && <button disabled={busy} onClick={() => void run(view.applicationId
+        ? { action: "interview-grill", applicationId: view.applicationId, forceRefresh: true }
+        : { action: "review", resumeId: view.resumeId, jobId: view.jobId, goalId: view.goalId, forceRefresh: true })}>用 LLM 深度复检</button>}
       <div className="rg-revision-grid">
         <section>
           <h4>岗位要求</h4>
@@ -80,6 +85,9 @@ export function JobRevision({
               <summary>
                 赛道匹配与风险隔离：{view.jdGapAnalysis.fitSummary}
               </summary>
+              {!!view.jdGapAnalysis.semanticNotes?.length && (
+                <ul>{view.jdGapAnalysis.semanticNotes.map(note => <li key={note}>{note}</li>)}</ul>
+              )}
               {view.jdGapAnalysis.riskIsolations.length > 0 && (
                 <ul>
                   {view.jdGapAnalysis.riskIsolations.map((warning, idx) => (
@@ -110,7 +118,7 @@ export function JobRevision({
           {view.interviewGrill && view.interviewGrill.topics.length > 0 && (
             <details>
               <summary>
-                面试三层拷打准备（{view.interviewGrill.topics.length} 个核心追问点）
+                面试三层拷打准备（{view.interviewGrill.topics.length} 个核心追问点）<AnalysisBadge meta={view.interviewGrill.analysisMeta}/>
               </summary>
               <ul>
                 {view.interviewGrill.topics.map((topic) => (

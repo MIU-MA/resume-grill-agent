@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { NativeView } from "./views.js";
 import { nativeControls, selectedSessionId } from "./controls.js";
+import { LlmSettings } from "./LlmSettings.js";
 import { MailSettings } from "./MailSettings.js";
 import { CapabilitySettings } from "./CapabilitySettings.js";
 import { ResumeLibrary } from "./ResumeLibrary.js";
@@ -8,7 +9,7 @@ import { WorkspaceOverview } from "./WorkspaceOverview.js";
 import { CareerBrowser } from "./CareerBrowser.js";
 import { JobList, JobListRow } from "./JobList.js";
 import { PixelIcon, type PixelIconName } from "./PixelIcon.js";
-import { brandName, DsPortrait, mailSettingsName, moduleSettingsName, quickEntryName } from "./branding.js";
+import { brandName, DsPortrait, llmSettingsName, mailSettingsName, moduleSettingsName, quickEntryName } from "./branding.js";
 import { ApplicationHistory } from "./ApplicationHistory.js";
 import { MailCompose } from "./MailCompose.js";
 import { SearchGoals } from "./SearchGoals.js";
@@ -562,6 +563,13 @@ export function registerWorkbench(ctx: any, Review: any) {
       },
       SessionMailSettings,
     ),
+  );
+  ctx.slots.inject("settings.section", () =>
+    ctx.slots.register({
+      name: "settings.section", id: "resume-grill-llm", order: 46, label: () => llmSettingsName,
+      inject: () => ({ scope, credentials: ctx.remote.credentials, testLlm: (sessionId: string) =>
+        nativeControls(ctx, sessionId, "workbench").act({ action: "test-llm" }) }),
+    }, LlmSettings),
   );
   ctx.effect(() =>
     ctx.sidebarRightTabs.register({

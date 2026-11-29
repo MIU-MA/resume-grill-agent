@@ -1,3 +1,4 @@
+import { AnalysisBadge } from "./AnalysisBadge.js";
 import { useEditDraft } from "./use-edit-draft.js";
 import type { Resume } from "../../core/workspace.js";
 import type { ResumeRiskReport } from "../../domain/resume-risk-audit.js";
@@ -9,7 +10,7 @@ export function ResumeDocument({
   busy,
   run,
   openFile,
-  canParseProfile,
+  canParseProfile, llmEnabled,
 }: {
   resume: Resume;
   riskAudit?: ResumeRiskReport;
@@ -18,6 +19,7 @@ export function ResumeDocument({
   run: (input: unknown) => Promise<boolean>;
   openFile: (path: string) => void;
   canParseProfile: boolean;
+  llmEnabled?: boolean;
 }) {
   const [text, setText, clear] = useEditDraft(
     `resume:${resume.id}`,
@@ -26,6 +28,8 @@ export function ResumeDocument({
   return (
     <section aria-label="简历查看与编辑">
       <h3>{resume.name}</h3>
+      <AnalysisBadge meta={riskAudit?.analysisMeta}/>
+      {llmEnabled && <button disabled={busy} onClick={() => void run({ action: "resume-audit", id: resume.id, forceRefresh: true })}>用 LLM 深度复检</button>}
       {canParseProfile && (
         <button
           disabled={busy}
@@ -103,7 +107,7 @@ export function ResumeDocument({
       {interviewGrill && interviewGrill.topics.length > 0 && (
         <details className="rg-note">
           <summary>
-            面试三层拷打准备（{interviewGrill.topics.length} 个核心追问点）
+            面试三层拷打准备（{interviewGrill.topics.length} 个核心追问点）<AnalysisBadge meta={interviewGrill.analysisMeta}/>
           </summary>
           <ul>
             {interviewGrill.topics.map((topic) => (

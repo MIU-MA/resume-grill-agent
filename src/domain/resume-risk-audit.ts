@@ -1,3 +1,4 @@
+import type { AnalysisMeta } from "./llm-analysis.js";
 import { parseResumeStructure } from "./resume-structure.js";
 
 export type RiskSeverity = "high" | "medium";
@@ -13,7 +14,7 @@ export type ResumeRiskFinding = {
   lineIndex: number;
   line: string;
   severity: RiskSeverity;
-  category: RiskCategory;
+  category: RiskCategory | "semantic_risk";
   matchedTerm: string;
   reason: string;
   suggestedReplacement: string;
@@ -22,6 +23,7 @@ export type ResumeRiskFinding = {
 };
 
 export type ResumeRiskReport = {
+  analysisMeta?: AnalysisMeta;
   summary: {
     highCount: number;
     mediumCount: number;

@@ -255,3 +255,46 @@ test("React 面板 API：来源校验、共享建议、PDF、冻结预览、确�
   assert.match(await html.text(), /app.js/);
   assert.equal((await fetch(`${origin}/app.js`)).status, 200);
 });
+
+test("authenticated panel exposes opt-in, verifies the model and falls back on forced refresh", async t => {
+  const home = await mkdtemp(join(tmpdir(), "resume-panel-llm-"));
+  const store = new Store(home);
+  let enabled = false, calls = 0, fail = false;
+  const workspace = new Workspace(store, undefined, undefined, undefined, {
+    enabled: () => enabled,
+    currentMeta: () => ({ provider: "ollama", model: "mock" }),
+    verify: async () => ({ connected: true, provider: "ollama", model: "mock", latencyMs: 1, message: "ok" }),
+    completeJson: async q => {
+      calls++;
+      if (fail) throw new Error("HTTP 500");
+      return { json: q.messages[0].content.includes("dismissedMediumFindings")
+        ? { additionalFindings: [], dismissedMediumFindings: [] } : { topics: [] } };
+    },
+  });
+  const panel = await startPanel(workspace, 0);
+  t.after(async () => { await panel.close(); store.close(); await rm(home, { recursive: true, force: true, maxRetries: 5 }); });
+  const url = new URL(panel.url);
+  const headers = { Origin: url.origin, "Content-Type": "application/json" };
+  const session = await fetch(url.origin + "/api/session", { method: "POST", headers, body: JSON.stringify({ token: url.hash.slice(1) }) });
+  const cookie = session.headers.get("set-cookie")!.split(";")[0];
+  const request = (path: string, input?: unknown) => fetch(url.origin + "/api/" + path, { headers: { ...headers, Cookie: cookie },
+    ...(input === undefined ? {} : { method: "POST", body: JSON.stringify(input) }) });
+  assert.equal((await request("llm/test", {})).status, 400);
+  const resume = await workspace.createResume("local-test.txt", "项目经历\n- 负责生产数据校验与失败重放流程");
+  const args = { resumeId: resume.id };
+  assert.equal((await (await request("audit", args)).json()).riskAudit.analysisMeta.mode, "rules");
+  assert.equal(calls, 0);
+  enabled = true;
+  assert.equal((await (await request("workspace")).json()).llmEnabled, true);
+  assert.equal((await (await request("llm/test", {})).json()).connected, true);
+  assert.equal((await (await request("audit", args)).json()).riskAudit.analysisMeta.mode, "llm-hybrid");
+  const grill = await (await request("grill", args)).json();
+  assert.equal(grill.riskAudit.analysisMeta.cached, true);
+  assert.equal(grill.interviewGrill.analysisMeta.mode, "llm-hybrid");
+  assert.equal(calls, 2);
+  fail = true;
+  const refreshed = await (await request("grill", { ...args, forceRefresh: true })).json();
+  assert.equal(refreshed.riskAudit.analysisMeta.mode, "rules");
+  assert.ok(refreshed.interviewGrill.analysisMeta.fallbackReason);
+  assert.equal(calls, 4);
+});

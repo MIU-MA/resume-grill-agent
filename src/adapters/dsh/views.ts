@@ -102,6 +102,7 @@ export function profileView(
   return {
     v: 1 as const,
     kind: "profile" as const,
+    llmEnabled: Boolean(workspace.llm?.enabled()),
     resume: workspace.resume(resumeId),
     profile: new ResumeProfiles(workspace).draft(resumeId),
     jobId,
@@ -116,14 +117,13 @@ export function resumeView(
   const resume = options.allowTrashed
     ? workspace.store.get<Resume>("resume", id)
     : workspace.resume(id);
-  const riskAudit = auditResumeRisks(resume.text);
-  const interviewGrill = buildInterviewGrill({
-    resumeText: resume.text,
-    riskAudit,
-  });
+  const riskAudit = workspace.analyzer.peekRisk(resume.text, auditResumeRisks(resume.text));
+  const input = { resumeText: resume.text, riskAudit };
+  const interviewGrill = workspace.analyzer.peekGrill(input, buildInterviewGrill(input));
   return {
     v: 1 as const,
     kind: "resume" as const,
+    llmEnabled: Boolean(workspace.llm?.enabled()),
     capabilities: workspace.capabilities,
     resume,
     riskAudit,
@@ -176,10 +176,12 @@ export function reviewView(
   return {
     v: 1 as const,
     kind: "review" as const,
+    llmEnabled: Boolean(workspace.llm?.enabled()),
     channel,
     capabilities: workspace.capabilities,
     resumeId,
     jobId,
+    ...(options.applicationId ? { applicationId: options.applicationId } : {}),
     sourceText: resume.text,
     job,
     riskAudit: grill.riskAudit,
@@ -194,6 +196,27 @@ export function reviewView(
     ...(goalId ? { goalId } : {}),
     ...(proposal ? { proposal } : {}),
   };
+}
+export async function profileViewAsync(workspace: Workspace, resumeId: string, jobId?: string, goalId?: string, options?: { forceRefresh?: boolean }) {
+  const profile = await new ResumeProfiles(workspace).draftAsync(resumeId, options);
+  return { ...profileView(workspace, resumeId, jobId, goalId), profile };
+}
+export async function resumeViewAsync(workspace: Workspace, id: string, options: { allowTrashed?: boolean; forceRefresh?: boolean } = {}) {
+  const view = resumeView(workspace, id, options);
+  const text = view.resume.text;
+  const riskAudit = await workspace.analyzer.enhanceRiskAudit(text, auditResumeRisks(text), options);
+  const input = { resumeText: text, riskAudit };
+  const interviewGrill = await workspace.analyzer.enhanceInterviewGrill(input, buildInterviewGrill(input), options);
+  return { ...view, riskAudit, interviewGrill };
+}
+export async function reviewViewAsync(workspace: Workspace, resumeId: string, jobId: string,
+  proposalId?: string, goalId?: string, websiteNotice?: string, websiteApprovalId?: string,
+  options: { applicationId?: string; forceRefresh?: boolean } = {}) {
+  const view = reviewView(workspace, resumeId, jobId, proposalId, goalId, websiteNotice, websiteApprovalId, options);
+  const { riskAudit, jdGapAnalysis, interviewGrill } = await new ResumeGrillService(workspace).prepareInterviewGrillEnhanced({
+    resumeId, jobId, proposalId: view.proposal?.id, ...options,
+  });
+  return { ...view, riskAudit, jdGapAnalysis, interviewGrill };
 }
 export function applicationView(workspace: Workspace, id: string) {
   const application = workspace.preview(id);
@@ -256,6 +279,7 @@ export function workspaceView(workspace: Workspace) {
   return {
     v: 1 as const,
     kind: "workspace" as const,
+    llmEnabled: Boolean(workspace.llm?.enabled()),
     capabilities: workspace.capabilities,
     sendingEnabled: hasCapability(workspace.capabilities, "mail") && mailSendingEnabled(workspace),
     resumes: resumes.filter((item) => !item.deletedAt).map(summarizeResume),
@@ -325,12 +349,16 @@ export function viewFor(
   value: any,
 ): NativeView | undefined {
   if (operation.startsWith("boss_")) return bossView(workspace);
-  if (operation === "review_context" || operation === "propose_resume_changes")
+  if (operation === "review_context") {
+    const view = reviewView(workspace, args.resumeId, args.jobId, undefined, args.goalId);
+    return { ...view, riskAudit: value.riskAudit, jdGapAnalysis: value.jdGapAnalysis, interviewGrill: value.interviewGrill };
+  }
+  if (operation === "propose_resume_changes")
     return reviewView(
       workspace,
       args.resumeId,
       args.jobId,
-      operation === "propose_resume_changes" ? value.id : undefined,
+      value.id,
       args.goalId,
     );
   if (

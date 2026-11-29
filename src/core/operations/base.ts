@@ -92,10 +92,10 @@ export function baseOperations(workspace: Workspace): OperationModule {
           jobId: z.string(),
           goalId: z.string().optional(),
         },
-        (args) => {
+        async (args) => {
           goalContext(args.resumeId, args.goalId);
           return {
-            ...workspace.reviewContext(args.resumeId, args.jobId),
+            ...await workspace.reviewContextAsync(args.resumeId, args.jobId),
             ...(args.goalId ? { goalId: args.goalId } : {}),
           };
         },

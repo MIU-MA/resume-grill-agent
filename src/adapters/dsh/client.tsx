@@ -231,6 +231,7 @@ export function NativeCard({
           busy={busy}
           run={run}
           openFile={openFile}
+          llmEnabled={view.llmEnabled}
           canParseProfile={hasCapability(view.capabilities, "website")}
         />
       )}

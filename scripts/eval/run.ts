@@ -9,6 +9,10 @@ import { classifyBossRecruitment } from "../../src/domain/boss-recruitment.js";
 import { formFieldSchema, matchFormField } from "../../src/domain/form-fields.js";
 import { auditResumeRisks } from "../../src/domain/resume-risk-audit.js";
 import { analyzeJdGap } from "../../src/domain/jd-gap-analysis.js";
+import { isDeepStrictEqual } from "node:util";
+import { mergeLlmInterviewGrill, mergeLlmJdGapAnalysis, mergeLlmResumeProfile, mergeLlmRiskAudit } from "../../src/domain/llm-analysis.js";
+import { parseResumeProfile } from "../../src/domain/resume-profile.js";
+import { buildInterviewGrill } from "../../src/domain/interview-grill.js";
 import type { ResumeProfileData } from "../../src/domain/resume-profile.js";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -329,6 +333,43 @@ async function runRiskAndGapEval() {
   };
 }
 
+type GroundingCase = { id: string; kind: "profile" | "risk" | "gap" | "grill"; resume: string;
+  jd?: string; role?: string; response: unknown; expected: Record<string, unknown> };
+
+function groundingOutcome(item: GroundingCase): Record<string, unknown> {
+  const { resume, response } = item;
+  switch (item.kind) {
+    case "profile": {
+      const { experiences } = mergeLlmResumeProfile(resume, parseResumeProfile(resume), response);
+      return { organizations: experiences.map(e => e.organization), dates: experiences.map(e => [e.start, e.end]) };
+    }
+    case "risk": return mergeLlmRiskAudit(resume, auditResumeRisks(resume), response).summary;
+    case "grill": {
+      const baseline = buildInterviewGrill({ resumeText: resume, riskAudit: auditResumeRisks(resume) });
+      return { quotes: mergeLlmInterviewGrill(resume, baseline, response).topics.map(t => t.quote) };
+    }
+    case "gap": {
+      const baseline = analyzeJdGap(resume, item.jd!, item.role);
+      const result = mergeLlmJdGapAnalysis(resume, item.jd!, item.role!, baseline, response);
+      return { fitLevel: result.fitLevel, trackLabel: result.primaryTrackLabel, matched: result.matchedCapabilities.map(c => c.key),
+        missing: result.missingCapabilities.map(c => c.key), preservedIsolation: baseline.riskIsolations.length > 0 &&
+          baseline.riskIsolations.every(w => result.riskIsolations.includes(w)) };
+    }
+  }
+}
+async function runGroundingEval() {
+  const cases: GroundingCase[] = JSON.parse(await readFile(resolve(root, "eval/datasets/llm-grounding.json"), "utf8"));
+  const badcases = cases.flatMap(item => {
+    const actual = groundingOutcome(item);
+    const failed = Object.entries(item.expected).filter(([k, v]) => k === "missingIncludes"
+      ? !(v as string[]).every(key => (actual.missing as string[]).includes(key)) : !isDeepStrictEqual(actual[k], v));
+    return failed.length ? [{ id: item.id, failed, actual }] : [];
+  });
+  const passed = cases.length - badcases.length;
+  return { name: "llm-grounding", total: cases.length, passed, accuracy: rate(passed, cases.length), badcases };
+}
+
+const llmGrounding = await runGroundingEval();
 const tailoring = await runTailoringEval();
 const recruitment = await runRecruitmentEval();
 const formMatching = await runFormMatchingEval();
@@ -337,7 +378,7 @@ const { riskAudit, jdGap } = await runRiskAndGapEval();
 const report = {
   evaluatedAt: new Date().toISOString(),
   node: process.version,
-  suites: { tailoring, recruitment, formMatching, riskAudit, jdGap },
+  suites: { tailoring, recruitment, formMatching, riskAudit, jdGap, llmGrounding },
 };
 
 console.log(JSON.stringify(report, null, 2));
@@ -348,7 +389,7 @@ const failed =
   recruitment.accuracy < 1 ||
   formMatching.accuracy < 1 ||
   riskAudit.accuracy < 1 ||
-  jdGap.accuracy < 1;
+  jdGap.accuracy < 1 || llmGrounding.accuracy < 1;
 
 if (failed) {
   console.error("离线 Eval 阈值未达标，请检查 badcases。");

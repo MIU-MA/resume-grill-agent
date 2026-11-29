@@ -20,8 +20,9 @@ import {
   tailoredOriginalResumeText,
   tailoringChangeKey,
 } from "../domain/resume-tailoring.js";
-import { auditResumeRisks } from "../domain/resume-risk-audit.js";
-import { analyzeJdGap } from "../domain/jd-gap-analysis.js";
+import { LlmResumeAnalyzer, type AnalysisOptions } from "./llm-analyzer.js";
+import { ResumeGrillService } from "./resume-grill.js";
+import type { LlmProvider } from "../shared/llm-settings.js";
 import { buildInterviewGrill } from "../domain/interview-grill.js";
 
 const hash = (value: string | Uint8Array) =>
@@ -89,12 +90,16 @@ export type Send = (mail: {
 }) => Promise<void | SmtpReceipt>;
 
 export class Workspace {
+  readonly analyzer: LlmResumeAnalyzer;
   constructor(
     readonly store: Store,
     readonly send?: Send,
     readonly sendEnabled?: () => boolean,
     readonly capabilities: readonly Capability[] = defaultCapabilities,
-  ) {}
+    readonly llm?: LlmProvider,
+  ) {
+    this.analyzer = new LlmResumeAnalyzer(this);
+  }
   listResumes(deleted = false) {
     return this.store
       .list<Resume>("resume")
@@ -224,17 +229,23 @@ export class Workspace {
   reviewContext(resumeId: string, jobId: string) {
     const resume = this.resume(resumeId),
       job = this.store.get<Job>("job", jobId);
-    const riskAudit = auditResumeRisks(resume.text);
-    const jdGapAnalysis = analyzeJdGap(resume.text, job.jd, job.role);
-    const interviewGrill = buildInterviewGrill({
-      resumeText: resume.text,
-      job,
-      riskAudit,
-      jdGapAnalysis,
-    });
+    const { riskAudit, jdGapAnalysis } = new ResumeGrillService(this).analyzeJobFit(resumeId, jobId);
+    const input = { resumeText: resume.text, job, riskAudit, jdGapAnalysis };
+    const interviewGrill = this.analyzer.peekGrill(input, buildInterviewGrill(input));
+    return this.contextResult(resume, job, riskAudit, jdGapAnalysis, interviewGrill);
+  }
+  async reviewContextAsync(resumeId: string, jobId: string, options?: AnalysisOptions) {
+    const resume = this.resume(resumeId), job = this.store.get<Job>("job", jobId);
+    const { riskAudit, jdGapAnalysis } = await new ResumeGrillService(this).analyzeJobFitEnhanced(resumeId, jobId, options);
+    const input = { resumeText: resume.text, job, riskAudit, jdGapAnalysis };
+    const interviewGrill = await this.analyzer.enhanceInterviewGrill(input, buildInterviewGrill(input), options);
+    return this.contextResult(resume, job, riskAudit, jdGapAnalysis, interviewGrill);
+  }
+  private contextResult(resume: Resume, job: Job, riskAudit: Parameters<typeof buildInterviewGrill>[0]["riskAudit"],
+    jdGapAnalysis: NonNullable<Parameters<typeof buildInterviewGrill>[0]["jdGapAnalysis"]>, interviewGrill: ReturnType<typeof buildInterviewGrill>) {
     return {
-      resumeId,
-      jobId,
+      resumeId: resume.id,
+      jobId: job.id,
       jd: job.jd,
       job: { company: job.company, role: job.role },
       requirements: tailoringRequirements(job.jd),

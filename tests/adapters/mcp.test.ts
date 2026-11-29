@@ -27,6 +27,7 @@ test(
             ),
             RESUME_AGENT_HOME: home,
             RESUME_ALLOW_SEND: "0",
+            RESUME_LLM_ENABLED: "0",
           },
           stderr: "pipe",
         }),
@@ -175,3 +176,38 @@ test(
     }
   },
 );
+
+
+test("review_context uses the opt-in provider without changing the MCP tool surface", async t => {
+  const { InMemoryTransport } = await import("@modelcontextprotocol/sdk/inMemory.js");
+  const { Store } = await import("../../src/infrastructure/sqlite-store.js");
+  const { Workspace } = await import("../../src/core/workspace.js");
+  const { createServer } = await import("../../src/adapters/mcp/server.js");
+  const home = await mkdtemp(join(tmpdir(), "resume-mcp-llm-"));
+  const store = new Store(home);
+  const ws = new Workspace(store, undefined, undefined, undefined, {
+    enabled: () => true, currentMeta: () => ({ provider: "custom", model: "mock" }),
+    verify: async () => { throw new Error("unexpected verification"); },
+    completeJson: async q => {
+      const system = q.messages[0].content;
+      const json = system.includes("dismissedMediumFindings") ? { additionalFindings: [], dismissedMediumFindings: [] }
+        : system.includes("detectedTrackLabel") ? { matchedCapabilities: [], missingCapabilities: [], recommendedPositioning: [], riskIsolations: [], semanticNotes: [] }
+        : { topics: [] };
+      return { json };
+    },
+  });
+  const server = createServer(ws), client = new Client({ name: "fixture", version: "1" });
+  t.after(async () => { await client.close(); await server.close(); store.close(); await rm(home, { recursive: true, force: true, maxRetries: 5 }); });
+  const [left, right] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(left), client.connect(right)]);
+  const { tools } = await client.listTools();
+  assert.equal(tools.length, 32);
+  assert.ok(!tools.some(t => t.name.includes("approve")));
+  const resume = await ws.createResume("fixture.txt", "测试经历");
+  const job = ws.addJob({ company: "测试", role: "数据工程", jd: "分析测试数据", sourceUrl: "https://example.org/job" });
+  const result = await client.callTool({ name: "review_context", arguments: { resumeId: resume.id, jobId: job.id } });
+  const context = JSON.parse((result.content as { text: string }[])[0].text);
+  for (const analysis of [context.riskAudit, context.jdGapAnalysis, context.interviewGrill])
+    assert.equal(analysis.analysisMeta.mode, "llm-hybrid");
+  assert.equal(store.listToolAudits().filter(a => a.caller === "mcp" && a.toolName.startsWith("llm_analyze_")).length, 3);
+});

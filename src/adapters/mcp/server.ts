@@ -6,6 +6,7 @@ import { packageVersion } from "../../shared/package-paths.js";
 import { withTrace } from "../../shared/telemetry.js";
 
 const openWorldOperations = new Set([
+  "review_context",
   "execute_application",
   "discover_jobs",
   "read_recruiting_site",

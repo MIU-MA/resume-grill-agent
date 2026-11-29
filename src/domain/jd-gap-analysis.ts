@@ -1,3 +1,4 @@
+import type { AnalysisMeta } from "./llm-analysis.js";
 export type TrackId =
   | "ai-app"
   | "ai-perf"
@@ -17,6 +18,8 @@ export type CapabilityEvidence = {
 };
 
 export type JdGapAnalysis = {
+  analysisMeta?: AnalysisMeta;
+  semanticNotes?: string[];
   primaryTrack: TrackId;
   primaryTrackLabel: string;
   secondaryTracks: Array<{ id: TrackId; label: string }>;

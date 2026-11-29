@@ -5,7 +5,7 @@ import {
   applicationView,
   batchView,
   goalView,
-  reviewView,
+  reviewView, reviewViewAsync, resumeViewAsync, profileViewAsync,
   workspaceView,
   resumeView,
   profileView,
@@ -35,11 +35,11 @@ const actionSchema = z.discriminatedUnion("action", [
     applicationId: z.string().min(1).max(128), revision: z.number().int().min(0), data: followupFields,
   }),
   z.object({ action: z.literal("workspace") }).strict(),
-  z.object({ action: z.literal("resume"), id: z.string() }).strict(),
-  z.object({ action: z.literal("resume-audit"), id: z.string() }).strict(),
+  z.object({ action: z.literal("resume"), forceRefresh: z.boolean().optional(), id: z.string() }).strict(),
+  z.object({ action: z.literal("resume-audit"), forceRefresh: z.boolean().optional(), id: z.string() }).strict(),
   z
     .object({
-      action: z.literal("interview-grill"),
+      action: z.literal("interview-grill"), forceRefresh: z.boolean().optional(),
       resumeId: z.string().optional(),
       jobId: z.string().optional(),
       applicationId: z.string().optional(),
@@ -47,7 +47,7 @@ const actionSchema = z.discriminatedUnion("action", [
     .strict(),
   z
     .object({
-      action: z.literal("profile"),
+      action: z.literal("profile"), forceRefresh: z.boolean().optional(),
       resumeId: z.string(),
       jobId: z.string().optional(),
       goalId: z.string().optional(),
@@ -125,7 +125,7 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("discover"), goal: goalInput }).strict(),
   z
     .object({
-      action: z.literal("review"),
+      action: z.literal("review"), forceRefresh: z.boolean().optional(),
       resumeId: z.string(),
       jobId: z.string(),
       goalId: z.string().optional(),
@@ -237,7 +237,7 @@ export async function humanAction(
     return workspaceView(workspace);
   }
   if (input.action === "resume" || input.action === "resume-audit")
-    return resumeView(workspace, input.id);
+    return resumeViewAsync(workspace, input.id, input);
   if (input.action === "interview-grill") {
     let resumeId = input.resumeId;
     let jobId = input.jobId;
@@ -254,7 +254,7 @@ export async function humanAction(
       : workspace.resume(resumeId);
     jobId = jobId ?? resume.jobId;
     return jobId
-      ? reviewView(
+      ? reviewViewAsync(
           workspace,
           resumeId,
           jobId,
@@ -262,13 +262,16 @@ export async function humanAction(
           undefined,
           undefined,
           undefined,
-          applicationId ? { applicationId } : {},
+          { applicationId, forceRefresh: input.forceRefresh },
         )
-      : resumeView(workspace, resumeId, { allowTrashed: Boolean(applicationId) });
+      : resumeViewAsync(workspace, resumeId, { allowTrashed: Boolean(applicationId), forceRefresh: input.forceRefresh });
   }
   if (input.action === "profile") {
-    if (input.reparse) await new ResumeProfiles(workspace).reparse(input.resumeId);
-    return profileView(workspace, input.resumeId, input.jobId, input.goalId);
+    if (input.reparse) {
+      const profile = await new ResumeProfiles(workspace).reparse(input.resumeId, { forceRefresh: Boolean(input.forceRefresh) });
+      return { ...profileView(workspace, input.resumeId, input.jobId, input.goalId), profile };
+    }
+    return profileViewAsync(workspace, input.resumeId, input.jobId, input.goalId, input);
   }
   if (input.action === "confirm-profile") {
     const profile = new ResumeProfiles(workspace).confirm(input.id, input.data);
@@ -349,12 +352,12 @@ export async function humanAction(
     return goalView(workspace, goal.id);
   }
   if (input.action === "review")
-    return reviewView(
+    return reviewViewAsync(
       workspace,
       input.resumeId,
       input.jobId,
       undefined,
-      input.goalId,
+      input.goalId, undefined, undefined, input,
     );
   if (input.action === "application")
     return applicationView(workspace, input.id);
@@ -449,6 +452,11 @@ export async function restoreView(workspace: Workspace, reference: unknown) {
   if (!reference) return null;
   const { action } = actionName.parse(reference);
   if (!restorableActions.has(action)) throw new Error("恢复引用只能查询记录。");
+  if (action === "resume" || action === "review") {
+    const input = actionSchema.parse(reference);
+    if (input.action === "resume") return resumeView(workspace, input.id);
+    if (input.action === "review") return reviewView(workspace, input.resumeId, input.jobId, undefined, input.goalId);
+  }
   if (action === "profile") {
     requireCapability(workspace, "website");
     const input = actionSchema.parse(reference);
@@ -457,6 +465,7 @@ export async function restoreView(workspace: Workspace, reference: unknown) {
       !new ResumeProfiles(workspace).current(input.resumeId)
     )
       throw new Error("简历资料已变更，请重新解析并核对。");
+    return profileView(workspace, input.resumeId, input.jobId, input.goalId);
   }
   return humanAction(workspace, reference);
 }

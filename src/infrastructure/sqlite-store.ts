@@ -57,6 +57,14 @@ export class Store {
       )
       .run(value.id, kind, JSON.stringify(value));
   }
+  remove(kind: string, id: string) {
+    this.db.prepare("DELETE FROM objects WHERE kind=? AND id=?").run(kind, id);
+  }
+  pruneByUpdatedAt(kind: string, limit: number) {
+    this.db.prepare(`DELETE FROM objects WHERE kind=? AND id IN (
+      SELECT id FROM objects WHERE kind=? ORDER BY json_extract(data, '$.updatedAt') DESC, rowid DESC LIMIT -1 OFFSET ?
+    )`).run(kind, kind, limit);
+  }
   get<T>(kind: string, id: string): T {
     const row = this.db
       .prepare("SELECT data FROM objects WHERE id=? AND kind=?")

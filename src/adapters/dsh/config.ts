@@ -3,6 +3,12 @@ import { z } from "zod";
 import { capabilities } from "../../shared/capabilities.js";
 
 export const NativeConfig = Schema.object({
+  llmEnabled: Schema.boolean().default(false).volatile(),
+  llmProvider: Schema.union(["deepseek", "openai", "ollama", "custom"]).default("deepseek").volatile(),
+  llmBaseUrl: Schema.string().default("").volatile(),
+  llmModel: Schema.string().default("").volatile(),
+  llmRedactPii: Schema.boolean().default(true).volatile(),
+  llmTimeoutMs: Schema.number().default(20000).volatile(),
   address: Schema.string().default("").volatile(),
   provider: Schema.union(["qq", "163", "126", "custom"]).default("qq").volatile(),
   enabled: Schema.boolean().default(false).volatile(),

@@ -1,3 +1,4 @@
+import type { AnalysisMeta } from "./llm-analysis.js";
 import { parseResumeStructure } from "./resume-structure.js";
 import type { ResumeRiskReport } from "./resume-risk-audit.js";
 import type { JdGapAnalysis } from "./jd-gap-analysis.js";
@@ -18,6 +19,7 @@ export type InterviewGrillTopic = {
 };
 
 export type InterviewGrillPlan = {
+  analysisMeta?: AnalysisMeta;
   target: {
     company: string;
     role: string;

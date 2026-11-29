@@ -7,6 +7,11 @@ import {
   type InterviewGrillPlan,
 } from "../domain/interview-grill.js";
 
+import type { AnalysisOptions } from "./llm-analyzer.js";
+
+type GrillRequest = { resumeId?: string; jobId?: string; applicationId?: string; proposalId?: string };
+type GrillInput = Parameters<typeof buildInterviewGrill>[0];
+
 type StoredProposal = {
   id: string;
   resumeId: string;
@@ -38,27 +43,36 @@ export class ResumeGrillService {
     return {
       resumeId: resume.id,
       resumeName: resume.name,
-      riskAudit: auditResumeRisks(resume.text),
+      riskAudit: this.workspace.analyzer.peekRisk(resume.text, auditResumeRisks(resume.text)),
     };
+  }
+
+  async auditResumeEnhanced(resumeId: string, options?: AnalysisOptions) {
+    const resume = this.workspace.resume(resumeId);
+    const riskAudit = await this.workspace.analyzer.enhanceRiskAudit(resume.text, auditResumeRisks(resume.text), options);
+    return { resumeId, resumeName: resume.name, riskAudit };
   }
 
   analyzeJobFit(resumeId: string, jobId: string) {
-    const resume = this.workspace.resume(resumeId);
+    const { text } = this.workspace.resume(resumeId);
     const job = this.workspace.store.get<Job>("job", jobId);
-    return {
-      resumeId: resume.id,
-      jobId: job.id,
-      riskAudit: auditResumeRisks(resume.text),
-      jdGapAnalysis: analyzeJdGap(resume.text, job.jd, job.role),
-    };
+    const analyzer = this.workspace.analyzer;
+    return { resumeId, jobId, riskAudit: analyzer.peekRisk(text, auditResumeRisks(text)),
+      jdGapAnalysis: analyzer.peekGap(text, job, analyzeJdGap(text, job.jd, job.role)) };
   }
 
-  prepareInterviewGrill(input: {
-    resumeId?: string;
-    jobId?: string;
-    applicationId?: string;
-    proposalId?: string;
-  }): ResumeGrillBundle {
+  async analyzeJobFitEnhanced(resumeId: string, jobId: string, options?: AnalysisOptions) {
+    const { text } = this.workspace.resume(resumeId);
+    const job = this.workspace.store.get<Job>("job", jobId);
+    const analyzer = this.workspace.analyzer;
+    const [riskAudit, jdGapAnalysis] = await Promise.all([
+      analyzer.enhanceRiskAudit(text, auditResumeRisks(text), options),
+      analyzer.enhanceJdGap(text, job, analyzeJdGap(text, job.jd, job.role), options),
+    ]);
+    return { resumeId, jobId, riskAudit, jdGapAnalysis };
+  }
+
+  private grillSource(input: GrillRequest) {
     let resumeId = input.resumeId;
     let jobId = input.jobId;
     let applicationId: string | undefined;
@@ -114,22 +128,26 @@ export class ResumeGrillService {
           requirement: change.requirement,
         })) ?? [];
 
-    const interviewGrill = buildInterviewGrill({
-      resumeText: resume.text,
-      job,
-      riskAudit,
-      jdGapAnalysis,
-      tailoredQuotes,
-    });
-
-    return {
-      resumeId: resume.id,
-      resumeName: resume.name,
-      ...(job ? { jobId: job.id } : {}),
-      ...(applicationId ? { applicationId } : {}),
-      riskAudit,
-      ...(jdGapAnalysis ? { jdGapAnalysis } : {}),
-      interviewGrill,
-    };
+    const source: GrillInput = { resumeText: resume.text, job, riskAudit, jdGapAnalysis, tailoredQuotes };
+    const ids = { resumeId: resume.id, resumeName: resume.name, ...(job ? { jobId: job.id } : {}), ...(applicationId ? { applicationId } : {}) };
+    return { source, ids };
+  }
+  prepareInterviewGrill(input: GrillRequest): ResumeGrillBundle {
+    const { source, ids } = this.grillSource(input);
+    const analyzer = this.workspace.analyzer;
+    const riskAudit = analyzer.peekRisk(source.resumeText, source.riskAudit);
+    const jdGapAnalysis = source.job && source.jdGapAnalysis && analyzer.peekGap(source.resumeText, source.job, source.jdGapAnalysis);
+    const interviewGrill = analyzer.peekGrill(source, buildInterviewGrill({ ...source, riskAudit, jdGapAnalysis }));
+    return { ...ids, riskAudit, jdGapAnalysis, interviewGrill };
+  }
+  async prepareInterviewGrillEnhanced(input: GrillRequest & AnalysisOptions): Promise<ResumeGrillBundle> {
+    const { source, ids } = this.grillSource(input);
+    const analyzer = this.workspace.analyzer;
+    const [riskAudit, jdGapAnalysis] = await Promise.all([
+      analyzer.enhanceRiskAudit(source.resumeText, source.riskAudit, input),
+      source.job && source.jdGapAnalysis && analyzer.enhanceJdGap(source.resumeText, source.job, source.jdGapAnalysis, input),
+    ]);
+    const interviewGrill = await analyzer.enhanceInterviewGrill(source, buildInterviewGrill({ ...source, riskAudit, jdGapAnalysis }), input);
+    return { ...ids, riskAudit, jdGapAnalysis, interviewGrill };
   }
 }

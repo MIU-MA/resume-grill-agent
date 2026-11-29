@@ -4,13 +4,14 @@ import { createInterface } from "node:readline/promises";
 import { Store } from "../../infrastructure/sqlite-store.js";
 import { Workspace } from "../../core/workspace.js";
 import { createServer } from "../mcp/server.js";
+import { createEnvLlmClient } from "../../infrastructure/llm/client.js";
 import { smtpSender } from "../../infrastructure/smtp.js";
 import { startPanel } from "../panel/server.js";
 
 const store = new Store(
   resolve(process.env.RESUME_AGENT_HOME ?? ".resume-agent"),
 );
-const workspace = new Workspace(store, smtpSender());
+const workspace = new Workspace(store, smtpSender(), undefined, undefined, createEnvLlmClient());
 const [command = "serve", id, digest] = process.argv.slice(2);
 try {
   if (command === "panel") {

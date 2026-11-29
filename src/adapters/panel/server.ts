@@ -16,6 +16,7 @@ import { z } from "zod";
 import { Workspace, type Resume } from "../../core/workspace.js";
 import { Tasks, type Goal, type Batch } from "../../core/tasks.js";
 import { ResumeGrillService } from "../../core/resume-grill.js";
+import { withTrace } from "../../shared/telemetry.js";
 import { mailSendingEnabled } from "../../infrastructure/smtp.js";
 
 export async function startPanel(workspace: Workspace, port = 4319) {
@@ -26,7 +27,7 @@ export async function startPanel(workspace: Workspace, port = 4319) {
     Buffer.byteLength(value) === Buffer.byteLength(token) &&
     timingSafeEqual(Buffer.from(value), Buffer.from(token));
   const server = createServer((req, res) => {
-    void handle(req, res).catch(() => {
+    void withTrace("panel", () => handle(req, res)).catch(() => {
       if (!res.headersSent)
         json(res, 500, { error: "本机操作失败，请检查文件或服务后重试。" });
       else res.destroy();
@@ -115,6 +116,7 @@ export async function startPanel(workspace: Workspace, port = 4319) {
       try {
         if (req.method === "GET" && url.pathname === "/api/workspace")
           return json(res, 200, {
+            llmEnabled: Boolean(workspace.llm?.enabled()),
             resumes: workspace.store.list("resume"),
             jobs: workspace.store.list("job"),
             applications: workspace.history(),
@@ -194,16 +196,20 @@ export async function startPanel(workspace: Workspace, port = 4319) {
         }
         if (url.pathname === "/api/jobs")
           return json(res, 200, workspace.addJob(input));
+        if (url.pathname === "/api/llm/test") {
+          if (!workspace.llm?.enabled()) return json(res, 400, { error: "请先启用模型并配置连接。" });
+          return json(res, 200, await workspace.llm.verify());
+        }
         if (url.pathname === "/api/context") {
           const p = z
-            .object({ resumeId: z.string(), jobId: z.string() })
+            .object({ resumeId: z.string(), jobId: z.string(), forceRefresh: z.boolean().optional() })
             .strict()
             .parse(input);
-          return json(res, 200, workspace.reviewContext(p.resumeId, p.jobId));
+          return json(res, 200, await workspace.reviewContextAsync(p.resumeId, p.jobId, p));
         }
         if (url.pathname === "/api/audit") {
-          const p = z.object({ resumeId: z.string() }).strict().parse(input);
-          return json(res, 200, grill.auditResume(p.resumeId));
+          const p = z.object({ resumeId: z.string(), forceRefresh: z.boolean().optional() }).strict().parse(input);
+          return json(res, 200, await grill.auditResumeEnhanced(p.resumeId, p));
         }
         if (url.pathname === "/api/grill") {
           const p = z
@@ -211,10 +217,11 @@ export async function startPanel(workspace: Workspace, port = 4319) {
               resumeId: z.string().optional(),
               jobId: z.string().optional(),
               applicationId: z.string().optional(),
+              forceRefresh: z.boolean().optional(),
             })
             .strict()
             .parse(input);
-          return json(res, 200, grill.prepareInterviewGrill(p));
+          return json(res, 200, await grill.prepareInterviewGrillEnhanced(p));
         }
         if (url.pathname === "/api/version") {
           const p = z
