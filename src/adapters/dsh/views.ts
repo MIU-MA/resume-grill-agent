@@ -3,7 +3,7 @@ import type { TailoringPlan } from "../../domain/resume-tailoring.js";
 import { Tasks, type Batch, type Goal, type SearchRun } from "../../core/tasks.js";
 import { mailSendingEnabled } from "../../infrastructure/smtp.js";
 import { careerSites } from "../../infrastructure/careers/sites.js";
-import type { CareerScan } from "../../core/careers.js";
+import { scanPositions, type CareerScan, type CareerSelection } from "../../core/careers.js";
 import { ResumeProfiles } from "../../core/resume-profiles.js";
 import type { FormRun } from "../../core/form-runs.js";
 import { Boss } from "../../core/boss.js";
@@ -251,8 +251,9 @@ export function batchView(workspace: Workspace, id: string) {
       .map(({ id, role, company }) => ({ id, role, company })),
   };
 }
-export function workspaceView(workspace: Workspace) {
+export function workspaceView(workspace: Workspace, careerRead?: CareerSelection | Job) {
   const followups = new ApplicationFollowups(workspace);
+  const savedJobs = workspace.store.list<Job>("job");
   const resumes = workspace.store
     .list<Resume>("resume")
     .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0));
@@ -279,6 +280,7 @@ export function workspaceView(workspace: Workspace) {
   return {
     v: 1 as const,
     kind: "workspace" as const,
+    ...(careerRead && { careerRead }),
     llmEnabled: Boolean(workspace.llm?.enabled()),
     capabilities: workspace.capabilities,
     sendingEnabled: hasCapability(workspace.capabilities, "mail") && mailSendingEnabled(workspace),
@@ -286,8 +288,7 @@ export function workspaceView(workspace: Workspace) {
     deletedResumes: resumes
       .filter((item) => item.deletedAt)
       .map(summarizeResume),
-    jobs: workspace.store
-      .list<Job>("job")
+    jobs: savedJobs
       .filter((job) => !isBossSource(job.sourceUrl))
       .filter(
         (job, index, all) =>
@@ -312,6 +313,7 @@ export function workspaceView(workspace: Workspace) {
       )
       .map((scan) => ({
         ...scan,
+        positions: scanPositions(scan, savedJobs),
         result: scan.result
           ? {
               ...scan.result,
@@ -374,8 +376,8 @@ export function viewFor(
   if (operation === "prepare_application_batch")
     return batchView(workspace, value.id);
   if (operation === "list_workspace") return workspaceView(workspace);
-  if (operation === "read_recruiting_site" || operation === "read_job_detail")
-    return workspaceView(workspace);
+  if (operation === "read_job_detail") return workspaceView(workspace, value);
+  if (operation === "read_recruiting_site") return workspaceView(workspace);
   if (operation === "add_job" || operation === "import_resume")
     return workspaceView(workspace);
 }

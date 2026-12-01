@@ -312,6 +312,9 @@ export async function discoverBrowserCareers(
     const root = options.detail
       ? renderedCareerDetail(html, page.url())
       : extractCareerEmails(html, page.url());
+    // The user opened this URL. Related-job cards have their own URLs and
+    // must never substitute for its detail or its embedded job choices.
+    if (options.detail) return { links: root.links ?? [], pages: [root], pagesRead, notes };
     const cards = renderedCareerCards(html, page.url()).filter(
       (card) =>
         !keywords.length ||

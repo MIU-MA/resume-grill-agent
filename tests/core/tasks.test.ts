@@ -191,6 +191,29 @@ test("失败的详情请求也计入十页预算，并标记部分读取", async
   assert.equal((await tasks.discover(one.id)).status, "partial");
 });
 
+test("腾讯搜索成功但 Posts 为 null 时记为已读，无需回退到网页", async (t) => {
+  const { workspace, resume } = await setup(t);
+  const source = "https://careers.tencent.com/";
+  const tasks = new Tasks(workspace, undefined, (url, terms, _, limits) =>
+    discoverRecruitingPage(url, terms, {
+      tencent: (input, query, _read, options) => discoverTencentCareers(input, query, async () =>
+        ({ Code: 200, Data: { Count: 0, Posts: null } }), options),
+      static: async () => assert.fail("不应读取网页"),
+      browser: async () => assert.fail("不应打开浏览器"),
+    }, limits),
+  );
+  const goal = tasks.saveGoal({ resumeId: resume.id, directions: ["前端实习"], sources: [source] });
+  const run = await tasks.discover(goal.id);
+  assert.equal(run.status, "complete");
+  assert.equal(run.sources[0].status, "read");
+  assert.deepEqual(run.candidates, []);
+  assert.match(run.notes.join(" "), /0 个在招岗位/);
+  await assert.rejects(
+    discoverTencentCareers(source, ["前端实习"], async () => ({ Code: 200, Data: { Count: 2, Posts: null } })),
+    /未返回预期数据/,
+  );
+});
+
 test("按目标找岗位复用腾讯接口与百度首屏列表", async (t) => {
   const f = await setup(t);
   const baidu = "https://talent.baidu.com/jobs/social-list";

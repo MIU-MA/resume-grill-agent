@@ -58,6 +58,7 @@ function WorkbenchContent({
     [error, setError] = useState("");
   const [tab, setTab] = useWorkbenchPreference<string>("tab", "overview");
   const [mailRecipient, setMailRecipient] = useState("");
+  const [careerRead, setCareerRead] = useState<Snapshot["careerRead"]>();
   const [showMailSettings, setShowMailSettings] = useState(false);
   const mailSettingsId = useId();
   const [selectedResume, setResume] = useWorkbenchPreference<string>("career-resume", "");
@@ -275,23 +276,30 @@ function WorkbenchContent({
               </label>
               <CareerBrowser
                 data={data}
+                careerRead={careerRead}
+                onClearRead={() => setCareerRead(undefined)}
                 busy={busy}
                 resumeId={resumeId}
                 onScan={(url, keywords) =>
                   void run(async () => {
+                    setCareerRead(undefined);
                     setData(await act({ action: "scan-site", url, keywords }));
                   })
                 }
-                onRead={(url) =>
+                onRead={(selection) =>
                   void run(async () => {
+                    setCareerRead(undefined);
                     const value = await act({
                       action: "read-job",
-                      url,
+                      ...selection,
                       ...(resumeId ? { resumeId } : {}),
                     });
+                    setCareerRead(value.careerRead);
                     if (value.kind === "workspace") setData(value);
-                    else openDetail(value);
-                    await reload();
+                    else {
+                      openDetail(value);
+                      await reload();
+                    }
                   })
                 }
               />

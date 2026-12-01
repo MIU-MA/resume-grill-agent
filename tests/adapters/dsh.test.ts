@@ -21,6 +21,8 @@ import { WorkspaceOverview } from "../../src/adapters/dsh/WorkspaceOverview.js";
 import { ApplicationHistory } from "../../src/adapters/dsh/ApplicationHistory.js";
 import { JobMailCompose } from "../../src/adapters/dsh/JobMailCompose.js";
 import { SearchGoals } from "../../src/adapters/dsh/SearchGoals.js";
+import { CareerBrowser, CareerReadResult } from "../../src/adapters/dsh/CareerBrowser.js";
+import { careerResourceCache, extractCareerEmails } from "../../src/infrastructure/careers/public-page.js";
 import { operations } from "../../src/core/operations.js";
 import { ResumeProfiles } from "../../src/core/resume-profiles.js";
 import {
@@ -82,6 +84,60 @@ async function setup(t: any) {
   const proposal = workspace.propose(resume.id, job.id, plan);
   return { workspace, store, resume, job, proposal, sends: () => sends };
 }
+
+test("旧官网扫描逐岗显示，工作台粘贴共享链接并选择后只核对所选 JD", async t => {
+  const { workspace, store, resume } = await setup(t);
+  const url = "https://example.com/join/";
+  const postings = [
+    { "@type": "JobPosting", title: "AI 工程师", description: "训练机器学习模型并评估准确率。" },
+    { "@type": "JobPosting", title: "前端工程师", description: "实现可访问的 React 页面。" },
+  ];
+  const text = `<script type="application/ld+json">${JSON.stringify(postings)}</script>`;
+  const page = extractCareerEmails(text, url);
+  const transport = t.mock.method(careerResourceCache, "coalesce", async () => ({ url, text }));
+  const selection = await humanAction(workspace, { action: "read-job", url, resumeId: resume.id });
+  assert.ok(selection.kind === "workspace" && selection.careerRead && "status" in selection.careerRead);
+  const choices = selection.careerRead;
+  assert.equal(choices.status, "selection_required");
+  const frontend = choices.positions.find(item => item.role === "前端工程师")!;
+  assert.ok(frontend.jobId);
+  const selected = await humanAction(workspace, {
+    action: "read-job", url, role: frontend.role, jobId: frontend.jobId, resumeId: resume.id,
+  });
+  assert.ok(selected.kind === "review");
+  assert.equal(selected.job.id, frontend.jobId);
+  assert.match(selected.job.jd, /React/);
+  assert.doesNotMatch(selected.job.jd, /机器学习/);
+
+  const cardRead = await cardAction(workspace, "session", "job-choice", {
+    action: "read-job", url, jobId: frontend.jobId,
+  });
+  assert.ok(cardRead.kind === "workspace" && cardRead.careerRead && "id" in cardRead.careerRead);
+  const callsBeforeRestore = transport.mock.callCount();
+  const restored = await cardAction(workspace, "session", "job-choice", { action: "restore" });
+  assert.ok(restored?.kind === "workspace" && restored.careerRead && "id" in restored.careerRead);
+  assert.equal(restored.careerRead.id, frontend.jobId);
+  const resultHtml = renderToStaticMarkup(createElement(CareerReadResult, {
+    result: restored.careerRead, busy: false, onRead() {},
+  }));
+  assert.match(resultHtml, /实现可访问的 React 页面/);
+  assert.doesNotMatch(resultHtml, /训练机器学习模型/);
+  assert.equal(transport.mock.callCount(), callsBeforeRestore);
+
+  store.put("career-scan", {
+    id: randomUUID(), url, fetchedAt: Date.now(),
+    result: { links: [], notes: [], pagesRead: 1, pages: [page] },
+  });
+  const snapshot = workspaceView(workspace);
+  assert.deepEqual(snapshot.scans[0].positions, choices.positions);
+  const markup = renderToStaticMarkup(createElement(CareerBrowser, {
+    data: { ...snapshot, sites: [{ url, company: "示例公司" }] },
+    busy: false, resumeId: resume.id, onScan() {}, onRead() {}, onClearRead() {},
+  }));
+  assert.match(markup, /AI 工程师/);
+  assert.match(markup, /前端工程师/);
+  assert.equal(markup.split("核对简历").length - 1, 2);
+});
 
 test("工作台按会话和页面恢复记录引用，返回时读取最新数据", async (t) => {
   const entries = new Map<string, string>();

@@ -16,6 +16,11 @@ const postSchema = z.object({
   IsValid: z.boolean().optional(),
 });
 type Post = z.infer<typeof postSchema>;
+const queryDataSchema = z.union([
+  z.object({ Count: z.number().int().nonnegative(), Posts: z.array(postSchema) }),
+  // The official API uses null, instead of an array, for a successful empty search.
+  z.object({ Count: z.literal(0), Posts: z.null() }).transform(() => ({ Count: 0, Posts: [] })),
+]);
 type ReadJson = typeof readCareerJson;
 function parseResponse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
@@ -119,7 +124,7 @@ export async function discoverTencentCareers(
       const result = parseResponse(
         z.object({
           Code: z.literal(200),
-          Data: z.object({ Count: z.number(), Posts: z.array(postSchema) }),
+          Data: queryDataSchema,
         }),
         await read(endpoint.href, deadline, allowed),
       );
@@ -164,7 +169,7 @@ export async function discoverTencentCareers(
     notes: [
       truncated
         ? "已读取公开接口的部分岗位（最多 30 个），并非全部搜索结果。"
-        : "已读取腾讯官网公开岗位接口。",
+        : pages.length ? "已读取腾讯官网公开岗位接口。" : "腾讯官网本次查询返回 0 个在招岗位。",
       ...(detailFailures
         ? ["部分任职要求未能读取，已保留列表中的岗位职责。"]
         : []),

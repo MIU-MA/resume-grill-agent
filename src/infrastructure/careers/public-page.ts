@@ -22,6 +22,8 @@ const DESCRIPTION_END =
   /^(?:公司简介|公司介绍|关于我们|薪资待遇|福利待遇|工作地点|投递方式|应聘方式|联系方式|招聘邮箱|申请职位|立即申请|相关职位|推荐职位|about us|benefits|how to apply|apply now|related jobs)(?:\s*[:：]|\s*$)/i;
 const NON_JOB_HEADING =
   /职位列表|岗位列表|招聘岗位|招聘职位|加入我们|加入团队|关于我们|热招岗位|careers|vacancies|join our|open positions/i;
+const OPENINGS_HEADING =
+  /^(?:(?:目前|当前|以下|本次)?(?:开放|招聘|在招|热招)(?:岗位|职位)(?:包括|如下|列表)?|(?:open positions|current openings|job openings))\s*[:：]?$/i;
 const MAX_DESCRIPTION_LENGTH = 12000;
 
 function descriptionDocument(html: string) {
@@ -354,20 +356,21 @@ function extractPageJobs(
   postings: Array<Record<string, unknown>>,
 ): CareerJob[] {
   const jobs: CareerJob[] = [];
-  const add = (content: string) => {
+  const add = (content: string, paragraph?: { role: string; jobDescription: string }) => {
     if (jobs.length >= 30) return;
     const page = extractCareerEmails(content, url, false);
-    if (!page.role) return;
+    const role = paragraph?.role ?? page.role;
+    if (!role) return;
     jobs.push({
       id: `job-${jobs.length + 1}`,
-      role: page.role,
+      role,
       company: page.company || undefined,
       emails: page.emails,
       recommendedEmail: page.recommendedEmail,
       emailAmbiguous: page.notes.some((note) =>
         note.includes("多个可能的招聘邮箱"),
       ),
-      jobDescription: page.jobDescription,
+      jobDescription: paragraph?.jobDescription ?? page.jobDescription,
     });
   };
   if (postings.length) {
@@ -502,6 +505,28 @@ function extractPageJobs(
       )
     )
       add(`${metadata}${content}`);
+  }
+  // Some listings introduce consecutive paragraphs of title<br>requirements.
+  // Keep slash-separated alternatives as the site's single published heading.
+  if ($("p br,li br").length && jobs.length < 30) {
+    const visible = descriptionDocument(html);
+    visible("p,h1,h2,h3,h4,h5,h6").each((_, element) => {
+      if (!OPENINGS_HEADING.test(visible(element).text().trim())) return;
+      let card = visible(element).next();
+      if (card.is("ul,ol")) card = card.children("li").first();
+      while (card.is("p,li") && card.find("br").length && jobs.length < 30) {
+        const [role, ...body] = descriptionLines(load(card.toString()));
+        if (!role || role.length > 89 || !body.length ||
+            !(ROLE_PATTERN.test(role) || /岗位$/.test(role)) ||
+            NON_JOB_HEADING.test(role) || DESCRIPTION_SECTION.test(role) ||
+            /[。；：:！？!?@，,]/.test(role)) break;
+        add(card.toString(), {
+          role,
+          jobDescription: body.join("\n").slice(0, MAX_DESCRIPTION_LENGTH),
+        });
+        card = card.next();
+      }
+    });
   }
   return jobs;
 }

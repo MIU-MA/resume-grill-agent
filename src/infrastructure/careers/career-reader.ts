@@ -107,22 +107,25 @@ export async function discoverRecruitingPage(
     throw error;
   }
 }
-export async function readRecruitingDetail(input: string): Promise<CareerPage> {
+export async function readRecruitingDetail(
+  input: string,
+  tools = { static: readCareerPage, browser: discoverBrowserCareers },
+): Promise<CareerPage> {
   sourceUrlSchema.parse(input);
   if (isTencentCareer(input) && new URL(input).searchParams.has("postId"))
     return readTencentCareer(input);
   let original: CareerPage | undefined;
   try {
-    original = await readCareerPage(input);
+    original = await tools.static(input);
+    if ((original.jobs?.length ?? 0) > 1 || original.jobs?.some(job => job.jobDescription))
+      return original;
     if (original.role && original.jobDescription) return original;
   } catch {
     /* Use rendered detail. */
   }
   try {
-    const result = await discoverBrowserCareers(input, [], { detail: true });
-    const detail = result.pages?.find(
-      (page) => page.role && page.jobDescription,
-    );
+    const result = await tools.browser(input, [], { detail: true });
+    const [detail] = result.pages ?? [];
     if (detail) return detail;
     if (original) return original;
     throw new Error("招聘详情尚未加载出职责和要求，请重试此来源");

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { NativeView } from "./views.js";
 import { ApplicationReview } from "./ApplicationReview.js";
 import { JobMailCompose } from "./JobMailCompose.js";
+import { CareerReadResult } from "./CareerBrowser.js";
 import { nativeCommandError, nativeControls, type ReadResumeImage } from "./controls.js";
 import { notifyWorkspaceChanged, onWorkspaceChanged } from "./updates.js";
 import { ResumeDocument } from "./ResumeDocument.js";
@@ -86,7 +87,11 @@ export function NativeCard({
         if (!live) return;
         if (!value) throw new Error("没有找到对应记录。");
         lock.current = false;
-        setView(value);
+        // An unselected list belongs to this tool call. Choosing a row
+        // re-reads its public source; restoring a card only reads local data.
+        setView(value.kind === "workspace" && !value.careerRead &&
+          initial.kind === "workspace" && initial.careerRead && "status" in initial.careerRead
+          ? { ...value, careerRead: initial.careerRead } : value);
         setRestored(true);
       })
       .catch((e) => {
@@ -578,7 +583,11 @@ export function NativeCard({
           ))}
         </>
       )}
-      {view.kind === "workspace" && (
+      {view.kind === "workspace" && view.careerRead && (
+        <CareerReadResult result={view.careerRead} busy={busy}
+          onRead={selection => void run({ action: "read-job", ...selection })} />
+      )}
+      {view.kind === "workspace" && !view.careerRead && (
         <>
           <h3>求职资料</h3>
           <p>

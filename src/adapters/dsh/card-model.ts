@@ -1,5 +1,7 @@
 import type { NativeView } from "./views.js";
 export function viewReference(view: NativeView) {
+  if (view.kind === "workspace" && view.careerRead && "id" in view.careerRead)
+    return { action: "saved-career-job", jobId: view.careerRead.id };
   if (view.kind === "boss")
     return {
       action: "boss",
@@ -52,7 +54,9 @@ export function turnCardSelector(turn: number) {
                 ? `goal:${view.goal.id}`
                 : view.kind === "batch"
                   ? `batch:${view.batch.id}`
-                  : "workspace";
+                  : view.kind === "workspace" && view.careerRead
+                    ? `career:${view.careerRead.id ?? key}`
+                    : "workspace";
       cards.set(identity, root);
     }
     const next = [...cards.values()];

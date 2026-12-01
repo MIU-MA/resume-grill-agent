@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { createHash } from "node:crypto";
-import { Workspace } from "../../core/workspace.js";
+import { Workspace, type Job } from "../../core/workspace.js";
+import { requireCompanyWebsite } from "../../domain/boss.js";
 import {
   applicationView,
   batchView,
@@ -15,7 +16,7 @@ import { Tasks, goalInput, type Goal } from "../../core/tasks.js";
 import { mailSendingEnabled } from "../../infrastructure/smtp.js";
 import { viewReference } from "./card-model.js";
 import { applicationMail } from "../../domain/application-mail.js";
-import { Careers } from "../../core/careers.js";
+import { Careers, careerSelector } from "../../core/careers.js";
 import { sourceUrlSchema } from "../../infrastructure/careers/contracts.js";
 import { ResumeProfiles } from "../../core/resume-profiles.js";
 import { bossAction, bossActionSchema } from "./boss-actions.js";
@@ -108,6 +109,7 @@ const actionSchema = z.discriminatedUnion("action", [
     .object({
       action: z.literal("read-job"),
       url: sourceUrlSchema,
+      ...careerSelector,
       resumeId: z.string().optional(),
     })
     .strict(),
@@ -310,10 +312,9 @@ export async function humanAction(
     return workspaceView(workspace);
   }
   if (input.action === "read-job") {
-    const job = await new Careers(workspace).read(input.url);
-    return input.resumeId
-      ? reviewView(workspace, input.resumeId, job.id)
-      : workspaceView(workspace);
+    const result = await new Careers(workspace).readOrChoose(input.url, input);
+    if ("status" in result || !input.resumeId) return workspaceView(workspace, result);
+    return reviewView(workspace, input.resumeId, result.id);
   }
   if (input.action === "update-jd") {
     const before = reviewView(workspace, input.resumeId, input.id, undefined, input.goalId);
@@ -439,6 +440,7 @@ export async function humanAction(
 
 const restorableActions = new Set([
   "workspace",
+  "saved-career-job",
   "boss",
   "goal",
   "review",
@@ -452,6 +454,12 @@ export async function restoreView(workspace: Workspace, reference: unknown) {
   if (!reference) return null;
   const { action } = actionName.parse(reference);
   if (!restorableActions.has(action)) throw new Error("恢复引用只能查询记录。");
+  if (action === "saved-career-job") {
+    const { jobId } = z.strictObject({ action: z.literal("saved-career-job"), jobId: z.uuid() }).parse(reference);
+    const job = workspace.store.get<Job>("job", jobId);
+    requireCompanyWebsite(job.sourceUrl);
+    return workspaceView(workspace, job);
+  }
   if (action === "resume" || action === "review") {
     const input = actionSchema.parse(reference);
     if (input.action === "resume") return resumeView(workspace, input.id);

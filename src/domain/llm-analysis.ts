@@ -10,7 +10,7 @@ import {
 } from "./resume-profile.js";
 import { parseResumeStructure } from "./resume-structure.js";
 import type { ResumeRiskReport } from "./resume-risk-audit.js";
-import type { CapabilityEvidence, JdGapAnalysis } from "./jd-gap-analysis.js";
+import { supportsFrontendClaim, type CapabilityEvidence, type JdGapAnalysis } from "./jd-gap-analysis.js";
 import type { InterviewGrillPlan } from "./interview-grill.js";
 
 export type AnalysisMeta = {
@@ -374,12 +374,18 @@ export function mergeLlmJdGapAnalysis(
   const sources = [resumeText, jd, role];
   const matched = new Map(baseline.matchedCapabilities.map((c) => [c.key, c]));
   const missing = new Map(baseline.missingCapabilities.map((c) => [c.key, c]));
+  let unsupportedFrontendMatch = false;
   const isolated =
     baseline.fitLevel === "mismatch_warning" &&
     ["ai-perf", "distributed-storage"].includes(baseline.primaryTrack) &&
     !baseline.matchedCapabilities.some((c) => c.track === baseline.primaryTrack);
   for (const c of [...p.matchedCapabilities, ...p.missingCapabilities]) {
     if (!contains(jd, c.jdQuote, 4) || matched.has(c.key)) continue;
+    if ("resumeQuote" in c && typeof c.resumeQuote === "string" &&
+        !supportsFrontendClaim(c.key, c.label, c.jdQuote, c.resumeQuote)) {
+      unsupportedFrontendMatch = true;
+      continue;
+    }
     const safeLabel =
       safeProse(c.label, sources, {
         forbidUngroundedMetrics: true,
@@ -456,7 +462,7 @@ export function mergeLlmJdGapAnalysis(
   const fallbackSummary = changed
     ? `${label}：已核对 ${matched.size} 项能力，${missing.size} 项缺少简历证据。`
     : baseline.fitSummary;
-  const llmSummary = !isolated
+  const llmSummary = !isolated && !unsupportedFrontendMatch
     ? safeProse(p.fitSummary, sources, {
         forbidUngroundedMetrics: true,
         maxLength: 300,

@@ -2,7 +2,7 @@ import type { Workspace } from "../workspace.js";
 import { operationModule, type OperationModule } from "./module.js";
 import { z } from "zod";
 import { Tasks, goalInput } from "../tasks.js";
-import { Careers } from "../careers.js";
+import { Careers, careerSelector } from "../careers.js";
 
 export function baseOperations(workspace: Workspace): OperationModule {
   const tasks = new Tasks(workspace);
@@ -33,19 +33,15 @@ export function baseOperations(workspace: Workspace): OperationModule {
             pagesRead: scan.result?.pagesRead,
             notes: scan.result?.notes,
             links: scan.result?.links,
-            positions: scan.result?.pages?.map((page) => ({
-              url: page.url,
-              company: page.company,
-              role: page.role,
-            })),
+            positions: scan.positions,
           };
         },
       );
       tool(
         "read_job_detail",
-        "实时读取具体岗位完整 JD，保存为独立岗位；随后结合用户选定简历调用 review_context，不用旧 JD 的建议。",
-        { url: z.string() },
-        (args) => new Careers(workspace).read(args.url),
+        "实时读取所选岗位 JD。共享链接可传列表中的 jobId 或精确的 role。收到 selection_required 时请用户选择，再用对应 url 和 jobId 重试。linkOnly 项仅传 url。",
+        { url: z.string(), ...careerSelector },
+        (args) => new Careers(workspace).readOrChoose(args.url, args),
       );
       tool(
         "save_search_goal",

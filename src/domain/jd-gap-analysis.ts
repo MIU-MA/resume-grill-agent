@@ -38,6 +38,8 @@ type CapabilityRule = {
   pattern: RegExp;
   /** Optional stricter check on resume text to prevent weak API mentions from passing as deep engine work. */
   resumeGuard?: RegExp;
+  /** These terms also occur in UI work and only qualify in a backend context. */
+  backendTerms?: RegExp;
 };
 
 const TRACK_LABELS: Record<TrackId, string> = {
@@ -70,16 +72,28 @@ const CAPABILITY_RULES: readonly CapabilityRule[] = [
     pattern: /\b(?:rag|embedding|rerank|milvus|qdrant|faiss|pinecone|chroma|pgvector)\b|向量检索|向量数据库|检索增强|混合检索|知识库召回/i,
   },
   {
-    key: "prompt-guardrail-eval",
-    label: "Prompt 治理 / 防幻觉护栏 / Eval 评测",
+    key: "prompt-engineering",
+    label: "提示词设计",
     track: "ai-app",
-    pattern: /\b(?:prompt|guardrail|eval|evaluation|grounding)\b|提示词|防幻觉|事实校验|离线评测|效果评估/i,
+    pattern: /\bprompt(?:\s+engineering)?\b|提示词/i,
+  },
+  {
+    key: "prompt-guardrail-eval",
+    label: "大模型护栏与效果评测",
+    track: "ai-app",
+    pattern: /\b(?:guardrail|eval|evaluation|grounding)\b|防幻觉|事实校验|离线评测|效果评估/i,
   },
   {
     key: "llm-app-integration",
-    label: "LLM 应用架构与产品化落地",
+    label: "大模型应用集成",
     track: "ai-app",
-    pattern: /\b(?:llm|openai|claude|gemini|deepseek)\b|大模型应用|大语言模型|业务系统智能化/i,
+    pattern: /\b(?:llm|openai|claude|gemini|deepseek)\b|大模型(?:应用|\s*API)|大语言模型|业务系统智能化/i,
+  },
+  {
+    key: "ai-development-tools",
+    label: "AI 辅助开发工具",
+    track: "ai-app",
+    pattern: /\bcopilot\b|AI\s*(?:Code Review|编程工具|辅助开发)|(?:研发|开发)中使用\s*AI\s*工具/i,
   },
 
   // Track 2: AI 推理 / 模型 / 通信 / 计算性能优化
@@ -138,7 +152,8 @@ const CAPABILITY_RULES: readonly CapabilityRule[] = [
     key: "backend-consistency",
     label: "事务一致性 / 幂等防重 / 状态机与故障恢复",
     track: "platform-backend",
-    pattern: /事务|幂等|防重|状态机|乐观锁|写前日志|崩溃恢复|一致性|at-most-once|singleflight|请求折叠/i,
+    pattern: /事务|幂等|防重|乐观锁|写前日志|崩溃恢复|(?:数据|最终|强|弱|读写|副本|分布式|缓存)一致性|at-most-once|singleflight|请求折叠/i,
+    backendTerms: /状态机/,
   },
   {
     key: "security-governance",
@@ -150,33 +165,175 @@ const CAPABILITY_RULES: readonly CapabilityRule[] = [
     key: "platform-modularity",
     label: "模块化平台抽象 / 多协议适配 / 工程治理",
     track: "platform-backend",
-    pattern: /模块化|插件化|平台化|适配器|六边形|领域驱动|ddd|ci\/cd|自动化测试|微内核|可扩展架构/i,
+    pattern: /模块化(?:平台|适配|服务)|多协议适配|六边形架构|领域驱动|\bddd\b|微内核/i,
+    backendTerms: /模块化|插件化|平台化|适配器|ci\/cd|自动化测试|可扩展架构/i,
   },
   {
     key: "data-access-perf",
     label: "数据库索引 / 缓存 / 并发与 I/O 性能治理",
     track: "platform-backend",
-    pattern: /\b(?:sqlite|mysql|postgres(?:ql)?|redis|kafka|mq|n\+1|lru|cache)\b|索引优化|缓存|并发控制|连接池|批量查询|异步/i,
+    pattern: /\b(?:sqlite|mysql|postgres(?:ql)?|redis|kafka|mq|n\+1)\b|索引优化|数据库索引|连接池|批量查询|缓存(?:穿透|击穿|雪崩)|分布式缓存/i,
+    backendTerms: /\b(?:lru|cache)\b|缓存|并发控制|异步/i,
   },
 
   // Track 5: 前端 / 桌面客户端
   {
     key: "frontend-ui-arch",
-    label: "现代前端与复杂交互工作台（React / TypeScript / Electron）",
+    label: "前端架构与组件工程",
     track: "frontend-client",
-    pattern: /\b(?:react|vue|typescript|next\.js|electron|webpack|vite|css)\b|前端架构|组件化|工作台|桌面端/i,
+    pattern: /\b(?:webpack|vite)\b|前端(?:架构|工程化)|组件库|组件化开发/i,
+  },
+  {
+    key: "frontend-electron",
+    label: "Electron 桌面应用开发",
+    track: "frontend-client",
+    pattern: /\belectron\b/i,
+  },
+  {
+    key: "frontend-miniprogram",
+    label: "小程序开发",
+    track: "frontend-client",
+    pattern: /小程序|\bmini[ -]?programs?\b/i,
+  },
+  {
+    key: "frontend-device-compatibility",
+    label: "多端适配与兼容性",
+    track: "frontend-client",
+    pattern: /跨设备|多(?:终)?端兼容|移动端适配|响应式布局|跨端适配|responsive (?:design|layout)/i,
+  },
+  {
+    key: "frontend-performance",
+    label: "前端加载与渲染性能优化",
+    track: "frontend-client",
+    pattern: /前端性能|首屏(?:渲染|加载|优化)|(?:页面|用户端)加载速度|资源压缩|\b(?:web vitals|lighthouse)\b/i,
+  },
+  {
+    key: "frontend-web-standards",
+    label: "Web 标准与页面结构样式",
+    track: "frontend-client",
+    pattern: /\b(?:html5?|css3?)\b|Web\s*标准/i,
   },
 ];
 
-function findQuote(text: string, pattern: RegExp): string | undefined {
-  const lines = text
-    .split(/[\r\n。；;]/)
-    .map((line) => line.replace(/\s+/g, " ").trim())
-    .filter(Boolean);
+const backendContext = /后端|服务端|微服务|数据库|数据访问|订单|交易|存储引擎|backend|server.side/i;
+const frontendContext = /前端|桌面端|客户端|移动端|浏览器|小程序|页面|组件|渲染|用户体验|体验一致性|\b(?:javascript|typescript|react|vue|electron)\b/i;
+
+function evidenceLines(text: string): string[] {
+  return text.split(/[\r\n。；;]/).map((line) => line.trim()).filter(Boolean);
+}
+
+function findQuote(lines: string[], rule: CapabilityRule, options: { resume?: boolean; backendRole?: boolean } = {}) {
   for (const line of lines) {
-    if (pattern.test(line)) return line.slice(0, 140);
+    const normalized = line.normalize("NFKC");
+    let pattern = options.resume && rule.resumeGuard ? rule.resumeGuard : rule.pattern;
+    if (!pattern.test(normalized)) {
+      if (!rule.backendTerms || frontendContext.test(normalized) ||
+          !(backendContext.test(normalized) || options.backendRole) || !rule.backendTerms.test(normalized)) continue;
+      pattern = rule.backendTerms;
+    }
+    // Keep an actual substring containing the signal even in a long, single-line JD.
+    for (let start = 0; start < line.length; start += 100) {
+      const quote = line.slice(start, start + 140);
+      if (pattern.test(quote.normalize("NFKC"))) return quote;
+    }
   }
-  return undefined;
+}
+
+// Alternatives share one requirement. Conjunctive lists retain each named technology.
+const technologyGroups = [
+  { key: "framework", label: "前端框架", choices: [
+    { name: "React", pattern: /\breact(?:\.js)?\b/i },
+    { name: "Vue", pattern: /\bvue(?:\.js|[23])?\b/i },
+    { name: "Angular", pattern: /\bangular(?:js)?\b/i },
+    { name: "Next.js", pattern: /\bnext\.js\b/i },
+  ] },
+  { key: "language", label: "前端脚本语言", choices: [
+    { name: "JavaScript", pattern: /\b(?:javascript|ecmascript|es6)\b/i },
+    { name: "TypeScript", pattern: /\btypescript\b/i },
+  ] },
+];
+
+type Technology = { name: string; pattern: RegExp };
+
+function technologyRequirements(line: string, choices: Technology[]) {
+  const technology = "(?:" + choices.map((choice) => choice.pattern.source).join("|") + ")";
+  const separator = "\\s*(?:[、,/]|或者?|和|与|以及|及|\\band\\b|\\bor\\b)\\s*";
+  const lists = line.matchAll(new RegExp(technology + "(?:" + separator + technology + ")*", "gi"));
+  const requirements: Technology[][] = [];
+  for (const match of lists) {
+    const prefix = line.slice(0, match.index);
+    const suffix = line.slice(match.index + match[0].length);
+    const explicitChoice = /(?:至少一(?:种|门)|任选(?:一(?:种|门))?|one of)\s*(?:(?:主流|现代|常用|前端|脚本|编程|框架|语言|技术)\s*)*[(:]?\s*$/i.test(prefix) ||
+      /^\s*\)?\s*(?:之一|中(?:的)?(?:至少)?一(?:种|门)|任选一(?:种|门))/.test(suffix);
+    const parts = explicitChoice ? [match[0]] : match[0].split(/和|与|以及|及|\band\b/i);
+    for (const part of parts) {
+      const named = choices.filter((choice) => choice.pattern.test(part));
+      // ES6 following “JavaScript/TypeScript”, for instance, is a repeated mention
+      // of the JavaScript language in this rule, not another language requirement.
+      if (named.length === 1 && !part.toLowerCase().includes(named[0].name.toLowerCase()) &&
+          requirements.some((group) => group.includes(named[0]))) continue;
+      if (explicitChoice || /\/|或|\bor\b/i.test(part)) requirements.push(named);
+      else requirements.push(...named.map((choice) => [choice]));
+    }
+  }
+  return requirements;
+}
+
+function frontendTechnologies(jdLines: string[], resumeLines: string[]): CapabilityEvidence[] {
+  const items = new Map<string, CapabilityEvidence>();
+  for (const group of technologyGroups) {
+    for (const line of jdLines) {
+      const normalized = line.normalize("NFKC");
+      for (const required of technologyRequirements(normalized, group.choices)) {
+        const key = "frontend-" + group.key + "-" + required.map((c) => c.name.toLowerCase()).join("-");
+        if (items.has(key)) continue;
+        const jdRule: CapabilityRule = {
+          key, label: group.label, track: "frontend-client",
+          pattern: new RegExp(required.map((c) => c.pattern.source).join("|"), "i"),
+        };
+        const jdQuote = findQuote([line], jdRule)!;
+        const resumeQuote = findQuote(resumeLines, jdRule, { resume: true });
+        const evidenced = resumeQuote
+          ? required.filter((choice) => choice.pattern.test(resumeQuote.normalize("NFKC")))
+          : required;
+        const label = group.label + "（" + evidenced.map((c) => c.name).join(resumeQuote ? "、" : " 或 ") + "）";
+        items.set(key, { key, label, track: "frontend-client", jdQuote, ...(resumeQuote ? { resumeQuote } : {}) });
+      }
+    }
+  }
+  return [...items.values()];
+}
+
+/** Keep named frontend requirements tied to the quoted resume evidence during model enrichment. */
+export function supportsFrontendClaim(key: string, label: string, jdQuote: string, resumeQuote: string): boolean {
+  const rules = CAPABILITY_RULES.filter((rule) => rule.track === "frontend-client");
+  const resumeLines = evidenceLines(resumeQuote);
+  const namedRules = rules.filter((rule) => rule.key === key || rule.pattern.test(label.normalize("NFKC")));
+  const namedTechnologies = frontendTechnologies([label], resumeLines);
+  if (namedRules.length || namedTechnologies.length) {
+    return namedRules.every((rule) => rule.pattern.test(jdQuote.normalize("NFKC")) &&
+      findQuote(resumeLines, rule, { resume: true })) &&
+      namedTechnologies.every((item) => item.resumeQuote) &&
+      frontendTechnologies([label], [jdQuote]).every((item) => item.resumeQuote);
+  }
+  // A distinct, directly evidenced skill can share a JD sentence with a frontend requirement.
+  if (label.length >= 2 && jdQuote.includes(label) && resumeQuote.includes(label)) return true;
+  // A model can use an arbitrary key and paraphrase the label. The JD quote still
+  // identifies the required technology (for example, “桌面开发” quoting Electron).
+  return rules.filter((rule) => rule.pattern.test(jdQuote.normalize("NFKC")))
+    .every((rule) => findQuote(resumeLines, rule, { resume: true })) &&
+    frontendTechnologies([jdQuote], resumeLines).every((item) => item.resumeQuote);
+}
+
+function trackFromTitle(role: string): Exclude<TrackId, "general"> | undefined {
+  if (/推理优化|模型量化|算子|\bcuda\b|\btriton\b|高性能计算|ai\s*(?:infra|性能优化)|推理框架/i.test(role)) return "ai-perf";
+  if (/分布式存储|存储架构|存储系统|数据库内核/i.test(role)) return "distributed-storage";
+  // Where a title mentions multiple teams, prefer the named occupation to an aside.
+  const occupation = role.match(/前端|客户端|后端|服务端|\b(?:front[ -]?end|back[ -]?end)\b/i)?.[0];
+  if (occupation && /前端|客户端|front/i.test(occupation)) return "frontend-client";
+  if (/\b(?:agent|rag)\b|大模型应用|ai\s*应用|llm\s*应用/i.test(role)) return "ai-app";
+  if (occupation) return "platform-backend";
+  if (/\b(?:react|vue|electron)\b/i.test(role)) return "frontend-client";
 }
 
 /**
@@ -188,8 +345,11 @@ export function analyzeJdGap(
   jdText: string,
   role = "",
 ): JdGapAnalysis {
-  const jdFull = `${role}\n${jdText}`.normalize("NFKC");
-  const resumeNorm = resumeText.normalize("NFKC");
+  const jdLines = evidenceLines(jdText);
+  const roleLine = role.trim();
+  const requirements = roleLine ? [...jdLines, roleLine] : jdLines;
+  const resumeLines = evidenceLines(resumeText);
+  const backendRole = backendContext.test(roleLine) && !frontendContext.test(roleLine);
 
   const trackScores = new Map<Exclude<TrackId, "general">, number>([
     ["ai-app", 0],
@@ -203,10 +363,10 @@ export function analyzeJdGap(
   const missingCapabilities: CapabilityEvidence[] = [];
 
   for (const rule of CAPABILITY_RULES) {
-    const jdQuote = findQuote(jdFull, rule.pattern);
+    const jdQuote = findQuote(requirements, rule, { backendRole });
     if (!jdQuote) continue;
     trackScores.set(rule.track, (trackScores.get(rule.track) ?? 0) + 1);
-    const resumeQuote = findQuote(resumeNorm, rule.resumeGuard ?? rule.pattern);
+    const resumeQuote = findQuote(resumeLines, rule, { resume: true });
     if (resumeQuote) {
       matchedCapabilities.push({
         key: rule.key,
@@ -225,23 +385,15 @@ export function analyzeJdGap(
     }
   }
 
-  // Weight explicit role title signals for primary track selection.
+  for (const evidence of frontendTechnologies(requirements, resumeLines)) {
+    trackScores.set("frontend-client", (trackScores.get("frontend-client") ?? 0) + 1);
+    (evidence.resumeQuote ? matchedCapabilities : missingCapabilities).push(evidence);
+  }
+
+  // A named occupation takes priority over incidental tools from collaborating teams.
   const roleNorm = role.normalize("NFKC");
-  if (/推理优化|量化|算子|cuda|triton|高性能计算|ai\s*infra|推理框架/i.test(roleNorm)) {
-    trackScores.set("ai-perf", (trackScores.get("ai-perf") ?? 0) + 2);
-  } else if (/agent|rag|大模型应用|ai\s*应用|llm\s*应用/i.test(roleNorm)) {
-    trackScores.set("ai-app", (trackScores.get("ai-app") ?? 0) + 2);
-  } else if (/分布式存储|存储架构|存储系统|数据库内核/i.test(roleNorm)) {
-    trackScores.set(
-      "distributed-storage",
-      (trackScores.get("distributed-storage") ?? 0) + 2,
-    );
-  } else if (/前端|客户端|react|vue/i.test(roleNorm)) {
-    trackScores.set(
-      "frontend-client",
-      (trackScores.get("frontend-client") ?? 0) + 2,
-    );
-  } else if (/后端|架构师|平台|服务端|golang|java|node/i.test(roleNorm)) {
+  const titleTrack = trackFromTitle(roleNorm);
+  if (!titleTrack && /架构师|平台|\b(?:golang|java|node)\b/i.test(roleNorm)) {
     trackScores.set(
       "platform-backend",
       (trackScores.get("platform-backend") ?? 0) + 1,
@@ -252,9 +404,8 @@ export function analyzeJdGap(
     .filter(([, score]) => score > 0)
     .sort((a, b) => b[1] - a[1]);
 
-  const primaryTrack: TrackId =
-    rankedTracks.length > 0 ? rankedTracks[0][0] : "general";
-  const secondaryTracks = rankedTracks.slice(1, 3).map(([id]) => ({
+  const primaryTrack: TrackId = titleTrack ?? (rankedTracks.length ? rankedTracks[0][0] : "general");
+  const secondaryTracks = rankedTracks.filter(([id]) => id !== primaryTrack).slice(0, 2).map(([id]) => ({
     id,
     label: TRACK_LABELS[id],
   }));

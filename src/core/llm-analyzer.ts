@@ -34,8 +34,8 @@ type Kind = keyof typeof schemas;
 type JobText = { jd: string; role: string; company?: string };
 type GrillInput = { resumeText: string; job?: JobText };
 export type AnalysisOptions = { forceRefresh?: boolean };
-const ANALYSIS_SCHEMA_VERSION = 2,
-  PROMPT_VERSION = 2;
+const ANALYSIS_SCHEMA_VERSION = 2;
+const promptVersions: Record<Kind, number> = { profile: 2, riskAudit: 2, jdGap: 3, interviewGrill: 2 };
 const cacheKind = "llm-analysis-cache",
   ttl = 7 * 24 * 60 * 60 * 1000;
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -53,7 +53,7 @@ const instructions: Record<Kind, string> = {
   riskAudit:
     "Perform a deep semantic anti-BS audit: detect paraphrased ownership overclaims, cross-line contradictions (e.g., junior tenure claiming org-wide architecture), and metrics lacking baseline/scope. Cite the exact verbatim line and matchedTerm. Only add a finding to dismissedMediumFindings if affirmative contextual evidence exists in the SAME section; never dismiss high-severity findings.",
   jdGap:
-    "Identify the real occupation/track (including non-hardcoded tracks like Data Engineering, Mobile, RecSys, SRE, QA, Security, Product, etc.) and compare every JD requirement semantically against resume evidence. Quote verbatim substrings from both JD (jdQuote) and resume (resumeQuote) for every matched capability; put unsupported requirements in missingCapabilities; provide concise transferable-skill semanticNotes; never erase deterministic cross-track risk isolations.",
+    "Identify the real occupation/track (including non-hardcoded tracks like Data Engineering, Mobile, RecSys, SRE, QA, Security, Product, etc.) and compare every JD requirement semantically against resume evidence. Use a separate capability for each required technology, and count an explicit choice among alternatives once. Quote the specific verbatim passages from both JD (jdQuote) and resume (resumeQuote) that support each matched capability; put unsupported requirements in missingCapabilities; provide concise transferable-skill semanticNotes; never erase deterministic cross-track risk isolations.",
   interviewGrill:
     "Generate up to 5 concrete, project-specific 3-layer interview grilling topics (Layer 1 fact & code boundary, Layer 2 architecture trade-offs & alternatives, Layer 3 failure modes & scale stress) grounded in verbatim resume quotes and target JD gaps. Ask sharp technical questions tailored to the actual technologies and design described in the resume; never fabricate metrics or answers.",
 };
@@ -110,7 +110,7 @@ export class LlmResumeAnalyzer {
       JSON.stringify([
         kind,
         ANALYSIS_SCHEMA_VERSION,
-        PROMPT_VERSION,
+        promptVersions[kind],
         meta.provider,
         meta.model,
         hash(text),

@@ -1,22 +1,68 @@
 import { useState } from "react";
 import { useWorkbenchPreference } from "./workbench-state.js";
 import type { NativeView } from "./views.js";
+import type { CareerPosition } from "../../core/careers.js";
 import { JobList, JobListRow } from "./JobList.js";
 import { isBossSource } from "../../domain/boss.js";
 import { WorkbenchHeading } from "./WorkbenchHeading.js";
 type Snapshot = Extract<NativeView, { kind: "workspace" }>;
+type PositionControls = {
+  busy: boolean;
+  resumeId?: string;
+  onRead: (selection: { url: string; role?: string; jobId?: string }) => void;
+};
+
+function PositionList({ items, busy, resumeId, onRead }: PositionControls & { items: CareerPosition[] }) {
+  return (
+    <JobList>
+      {items.map((item, index) => (
+        <JobListRow key={item.jobId ?? `${item.url}/${item.role}/${index}`} title={item.role}
+          meta={<>{item.company} <a href={item.url} target="_blank" rel="noreferrer">官网 ↗</a></>}
+          details={item.summary}
+          action={<button disabled={busy} onClick={() => onRead({
+            url: item.url,
+            ...(item.linkOnly ? {} : { role: item.role, jobId: item.jobId }),
+          })}>{resumeId ? "核对简历" : "查看岗位"}</button>}
+        />
+      ))}
+    </JobList>
+  );
+}
+
+export function CareerReadResult({ result, ...controls }: PositionControls & {
+  result: NonNullable<Snapshot["careerRead"]>;
+}) {
+  if ("status" in result) return (
+    <section aria-label="选择具体岗位">
+      <p>{result.message}</p>
+      <PositionList items={result.positions} {...controls} />
+    </section>
+  );
+  return (
+    <section aria-label="已读取的岗位 JD">
+      <h4>{result.role}</h4>
+      <p>{result.company} · <a href={result.sourceUrl} target="_blank" rel="noreferrer">官网 ↗</a></p>
+      <div style={{ whiteSpace: "pre-wrap" }}>{result.jd}</div>
+    </section>
+  );
+}
+
 export function CareerBrowser({
   data,
+  careerRead,
+  onClearRead,
   busy,
   resumeId,
   onScan,
   onRead,
 }: {
   data: Snapshot;
+  careerRead?: Snapshot["careerRead"];
+  onClearRead: () => void;
   busy: boolean;
   resumeId: string;
   onScan: (url: string, keywords: string[]) => void;
-  onRead: (url: string) => void;
+  onRead: (selection: { url: string; role?: string; jobId?: string }) => void;
 }) {
   const [source, setUrl] = useWorkbenchPreference<string>("career-source", "");
   const [keywords, setKeywords] = useWorkbenchPreference<string>("career-keywords", "");
@@ -25,14 +71,13 @@ export function CareerBrowser({
     data.sites.find((site) => site.company === "腾讯")?.url ??
     data.sites[0]?.url ?? "";
   const scan = data.scans.find((item) => item.url === url);
-  const jobs = [...new Map([
-    ...(scan?.result?.links.filter((link) => link.kind === "job") ?? []).map(
-      (link) => [link.url, { url: link.url, label: link.label }] as const,
-    ),
-    ...(scan?.result?.pages ?? []).filter((page) => page.role).map(
-      (page) => [page.url, { url: page.url, label: page.role }] as const,
-    ),
-  ]).values()].filter((job) => !isBossSource(job.url));
+  const positions = scan?.positions ?? [];
+  const jobs = [
+    ...positions,
+    ...(scan?.result?.links ?? []).filter(link =>
+      link.kind === "job" && !positions.some(item => item.url === link.url),
+    ).map(link => ({ url: link.url, role: link.label, company: "", linkOnly: true })),
+  ].filter(job => !isBossSource(job.url));
   return (
     <section className="rg-career-panel" aria-label="招聘官网实时岗位">
       <WorkbenchHeading icon="jobs" title="招聘官网" />
@@ -43,7 +88,7 @@ export function CareerBrowser({
             aria-label="招聘来源"
             value={url}
             disabled={busy}
-            onChange={(e) => setUrl(e.target.value)}
+            onChange={(e) => { onClearRead(); setUrl(e.target.value); }}
           >
             {data.sites.map((site) => (
               <option key={site.url} value={site.url}>
@@ -72,16 +117,17 @@ export function CareerBrowser({
       </div>
       <form className="rg-job-url" onSubmit={(e) => {
         e.preventDefault();
-        if (!busy && jobUrl.trim()) onRead(jobUrl.trim());
+        if (!busy && jobUrl.trim()) onRead({ url: jobUrl.trim() });
       }}>
         <label>
           或粘贴具体岗位链接
           <input aria-label="具体岗位链接" type="url" value={jobUrl}
             disabled={busy} placeholder="https://…"
-            onChange={(e) => setJobUrl(e.target.value)} />
+            onChange={(e) => { onClearRead(); setJobUrl(e.target.value); }} />
         </label>
         <button disabled={busy || !jobUrl.trim()} type="submit">读取岗位 JD</button>
       </form>
+      {careerRead && <CareerReadResult result={careerRead} busy={busy} resumeId={resumeId} onRead={onRead} />}
       {scan && (
         <>
           <p className="rg-note">
@@ -94,17 +140,7 @@ export function CareerBrowser({
               {note}
             </p>
           ))}
-          <JobList>
-            {jobs
-              .map((link) => (
-                <JobListRow key={link.url} title={link.label}
-                  meta={<a href={link.url} target="_blank" rel="noreferrer">官网 ↗</a>}
-                  action={<button disabled={busy} onClick={() => onRead(link.url)}>
-                    {resumeId ? "核对简历" : "查看岗位"}
-                  </button>}
-                />
-              ))}
-          </JobList>
+          <PositionList items={jobs} busy={busy} resumeId={resumeId} onRead={onRead} />
           {!scan.error &&
             !jobs.length && (
               <p>这次没有读取到具体岗位，原因见上方；可以换来源或粘贴 JD。</p>
