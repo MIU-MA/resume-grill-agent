@@ -276,6 +276,12 @@
   gap: 10px;
   font-size: 23px;
 }
+.rg-workbench-header .rg-version {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
 .rg-ds-portrait {
   display: block;
   flex: none;

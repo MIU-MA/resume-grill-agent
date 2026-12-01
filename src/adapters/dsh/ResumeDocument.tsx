@@ -28,7 +28,6 @@ export function ResumeDocument({
   return (
     <section aria-label="简历查看与编辑">
       <h3>{resume.name}</h3>
-      <AnalysisBadge meta={riskAudit?.analysisMeta}/>
       {llmEnabled && <button disabled={busy} onClick={() => void run({ action: "resume-audit", id: resume.id, forceRefresh: true })}>用 LLM 深度复检</button>}
       {canParseProfile && (
         <button
@@ -52,6 +51,52 @@ export function ResumeDocument({
       {resume.headerPhoto && <p className="rg-note" role="status">
         {resume.headerPhoto === "copied" ? "本版已带入原 PDF 的页首照片。" : "原 PDF 里没有识别出可单独带入的页首照片。"}
       </p>}
+      {riskAudit && (
+        <details className="rg-note">
+          <summary>
+            简历风险检查（高风险 {riskAudit.summary.highCount} 项 / 关注{" "}
+            {riskAudit.summary.mediumCount} 项） <AnalysisBadge meta={riskAudit.analysisMeta} />
+          </summary>
+          {riskAudit.findings.length === 0 ? (
+            <p>未检出常见夸大主导词、绝对化指标或高危硬套术语。</p>
+          ) : (
+            <ul>
+              {riskAudit.findings.map((item) => (
+                <li key={item.id}>
+                  <strong>
+                    [{item.severity === "high" ? "高风险" : "注意"}]{" "}
+                    {item.matchedTerm}
+                  </strong>
+                  （{item.sectionTitle}）：{item.reason} 建议：
+                  {item.suggestedReplacement} 面试追问：{item.interviewerChallenge}
+                </li>
+              ))}
+            </ul>
+          )}
+        </details>
+      )}
+      {interviewGrill && interviewGrill.topics.length > 0 && (
+        <details className="rg-note">
+          <summary>
+            面试追问（{interviewGrill.topics.length} 个） <AnalysisBadge meta={interviewGrill.analysisMeta} />
+          </summary>
+          <ul>
+            {interviewGrill.topics.map((topic) => (
+              <li key={topic.id}>
+                <strong>
+                  {topic.sectionTitle}：{topic.quote}
+                </strong>
+                <br />
+                一层事实：{topic.layer1FactCheck}
+                <br />
+                二层取舍：{topic.layer2TradeOff}
+                <br />
+                三层压力：{topic.layer3StressAndFailure}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <label>
         简历正文
         <textarea
@@ -80,52 +125,6 @@ export function ResumeDocument({
       >
         保存修改副本
       </button>
-      {riskAudit && (
-        <details className="rg-note">
-          <summary>
-            反吹牛风险体检（高风险 {riskAudit.summary.highCount} 项 / 关注{" "}
-            {riskAudit.summary.mediumCount} 项）
-          </summary>
-          {riskAudit.findings.length === 0 ? (
-            <p>未检出常见夸大主导词、绝对化指标或高危硬套术语。</p>
-          ) : (
-            <ul>
-              {riskAudit.findings.map((item) => (
-                <li key={item.id}>
-                  <strong>
-                    [{item.severity === "high" ? "高风险" : "注意"}]{" "}
-                    {item.matchedTerm}
-                  </strong>
-                  （{item.sectionTitle}）：{item.reason} 建议：
-                  {item.suggestedReplacement} 面试追问：{item.interviewerChallenge}
-                </li>
-              ))}
-            </ul>
-          )}
-        </details>
-      )}
-      {interviewGrill && interviewGrill.topics.length > 0 && (
-        <details className="rg-note">
-          <summary>
-            面试三层拷打准备（{interviewGrill.topics.length} 个核心追问点）<AnalysisBadge meta={interviewGrill.analysisMeta}/>
-          </summary>
-          <ul>
-            {interviewGrill.topics.map((topic) => (
-              <li key={topic.id}>
-                <strong>
-                  {topic.sectionTitle}：{topic.quote}
-                </strong>
-                <br />
-                一层事实：{topic.layer1FactCheck}
-                <br />
-                二层取舍：{topic.layer2TradeOff}
-                <br />
-                三层压力：{topic.layer3StressAndFailure}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
     </section>
   );
 }

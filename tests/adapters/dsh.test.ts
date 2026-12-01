@@ -14,7 +14,9 @@ import { humanAction, cardAction, restoreView } from "../../src/adapters/dsh/act
 import { turnCardSelector, viewReference } from "../../src/adapters/dsh/card-model.js";
 import { rememberPage, rememberedPage } from "../../src/adapters/dsh/workbench-state.js";
 import { Tasks } from "../../src/core/tasks.js";
-import { batchView, reviewView, workspaceView } from "../../src/adapters/dsh/views.js";
+import { batchView, resumeView, reviewView, workspaceView } from "../../src/adapters/dsh/views.js";
+import { JobRevision } from "../../src/adapters/dsh/JobRevision.js";
+import { ResumeDocument } from "../../src/adapters/dsh/ResumeDocument.js";
 import { WorkspaceOverview } from "../../src/adapters/dsh/WorkspaceOverview.js";
 import { ApplicationHistory } from "../../src/adapters/dsh/ApplicationHistory.js";
 import { JobMailCompose } from "../../src/adapters/dsh/JobMailCompose.js";
@@ -113,6 +115,21 @@ test("工作台按会话和页面恢复记录引用，返回时读取最新数�
   const review = await restoreView(workspace, rememberedPage("session-a", "jobs"));
   assert.equal(review?.kind === "review" && review.jobId, job.id);
   assert.equal(sends(), 0);
+});
+
+test("DSH 简历和岗位编辑页先显示分析摘要，再显示正文编辑器", async (t) => {
+  const { workspace, resume, job } = await setup(t);
+  const run = async () => true;
+  const resumePage = renderToStaticMarkup(createElement(ResumeDocument, {
+    ...resumeView(workspace, resume.id), busy: false, run,
+    openFile: () => {}, canParseProfile: true,
+  }));
+  assert.match(resumePage, /<summary>简历风险检查[\s\S]*<textarea aria-label="简历正文"/);
+
+  const jobPage = renderToStaticMarkup(createElement(JobRevision, {
+    view: reviewView(workspace, resume.id, job.id), busy: false, run,
+  }));
+  assert.match(jobPage, /<summary>JD 匹配与差距[\s\S]*<textarea aria-label="岗位 JD"/);
 });
 
 test("邮箱投递只需收件人与简历，冻结附件后沿用邮件确认流程", async (t) => {

@@ -18,6 +18,7 @@ import { onWorkspaceChanged, notifyWorkspaceChanged } from "./updates.js";
 import { capabilities, capabilityLabels, hasCapability } from "../../shared/capabilities.js";
 import { rememberPage, rememberedPage, useWorkbenchPreference, WorkbenchSession } from "./workbench-state.js";
 declare const __NATIVE_CSS__: string;
+declare const __RESUME_GRILL_VERSION__: string;
 type Snapshot = Extract<NativeView, { kind: "workspace" }>;
 
 function workbenchTabs(data?: Snapshot): Array<[PixelIconName, string]> {
@@ -165,7 +166,7 @@ function WorkbenchContent({
     <section className="rg-native rg-workbench" aria-label={brandName}>
       <style>{__NATIVE_CSS__}</style>
       <header className="rg-toolbar rg-workbench-header">
-        <h3><DsPortrait size={36} />{brandName}</h3>
+        <h3><DsPortrait size={36} />{brandName} <small className="rg-version">v{__RESUME_GRILL_VERSION__}</small></h3>
         <button className="rg-refresh" disabled={busy} onClick={() => void run(reload)}>
           <PixelIcon name="refresh" />
           刷新求职资料

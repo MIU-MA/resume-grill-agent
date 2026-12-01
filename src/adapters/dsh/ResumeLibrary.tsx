@@ -242,7 +242,7 @@ export function ResumeLibrary({
                       void onAction({ action: "resume", id: resume.id })
                     }
                   >
-                    查看 / 修改简历
+                    编辑与检查
                   </button>
                   <button
                     disabled={busy}

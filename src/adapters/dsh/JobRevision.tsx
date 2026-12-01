@@ -22,6 +22,69 @@ export function JobRevision({
       {view.llmEnabled && <button disabled={busy} onClick={() => void run(view.applicationId
         ? { action: "interview-grill", applicationId: view.applicationId, forceRefresh: true }
         : { action: "review", resumeId: view.resumeId, jobId: view.jobId, goalId: view.goalId, forceRefresh: true })}>用 LLM 深度复检</button>}
+      {(view.jdGapAnalysis || view.interviewGrill) && (
+        <section className="rg-note">
+          {view.jdGapAnalysis && (
+            <details open={view.jdGapAnalysis.fitLevel === "mismatch_warning"}>
+              <summary>
+                JD 匹配与差距 · {view.jdGapAnalysis.fitSummary}
+              </summary>
+              {!!view.jdGapAnalysis.semanticNotes?.length && (
+                <ul>{view.jdGapAnalysis.semanticNotes.map(note => <li key={note}>{note}</li>)}</ul>
+              )}
+              {view.jdGapAnalysis.riskIsolations.length > 0 && (
+                <ul>
+                  {view.jdGapAnalysis.riskIsolations.map((warning, idx) => (
+                    <li key={idx}>
+                      <strong>{warning}</strong>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {view.jdGapAnalysis.matchedCapabilities.length > 0 && (
+                <p className="rg-note">
+                  已有证据：
+                  {view.jdGapAnalysis.matchedCapabilities
+                    .map((item) => item.label)
+                    .join("、")}
+                </p>
+              )}
+              {view.jdGapAnalysis.missingCapabilities.length > 0 && (
+                <p className="rg-note">
+                  待补充或留白：
+                  {view.jdGapAnalysis.missingCapabilities
+                    .map((item) => item.label)
+                    .join("、")}
+                </p>
+              )}
+            </details>
+          )}
+          {view.interviewGrill && view.interviewGrill.topics.length > 0 && (
+            <details>
+              <summary>
+                面试追问（{view.interviewGrill.topics.length} 个） <AnalysisBadge meta={view.interviewGrill.analysisMeta} />
+              </summary>
+              <ul>
+                {view.interviewGrill.topics.map((topic) => (
+                  <li key={topic.id}>
+                    <strong>
+                      {topic.sectionTitle}：{topic.quote}
+                    </strong>
+                    <br />
+                    一层事实：{topic.layer1FactCheck}
+                    <br />
+                    二层取舍：{topic.layer2TradeOff}
+                    <br />
+                    三层压力：{topic.layer3StressAndFailure}
+                    <br />
+                    三层薄弱点：{topic.weakPointAtLayer3}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </section>
+      )}
       <div className="rg-revision-grid">
         <section>
           <h4>岗位要求</h4>
@@ -78,69 +141,6 @@ export function JobRevision({
           </button>
         </section>
       </div>
-      {(view.jdGapAnalysis || view.interviewGrill) && (
-        <section className="rg-note">
-          {view.jdGapAnalysis && (
-            <details open={view.jdGapAnalysis.fitLevel === "mismatch_warning"}>
-              <summary>
-                赛道匹配与风险隔离：{view.jdGapAnalysis.fitSummary}
-              </summary>
-              {!!view.jdGapAnalysis.semanticNotes?.length && (
-                <ul>{view.jdGapAnalysis.semanticNotes.map(note => <li key={note}>{note}</li>)}</ul>
-              )}
-              {view.jdGapAnalysis.riskIsolations.length > 0 && (
-                <ul>
-                  {view.jdGapAnalysis.riskIsolations.map((warning, idx) => (
-                    <li key={idx}>
-                      <strong>{warning}</strong>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {view.jdGapAnalysis.matchedCapabilities.length > 0 && (
-                <p className="rg-note">
-                  已有证据：
-                  {view.jdGapAnalysis.matchedCapabilities
-                    .map((item) => item.label)
-                    .join("、")}
-                </p>
-              )}
-              {view.jdGapAnalysis.missingCapabilities.length > 0 && (
-                <p className="rg-note">
-                  待补充或留白：
-                  {view.jdGapAnalysis.missingCapabilities
-                    .map((item) => item.label)
-                    .join("、")}
-                </p>
-              )}
-            </details>
-          )}
-          {view.interviewGrill && view.interviewGrill.topics.length > 0 && (
-            <details>
-              <summary>
-                面试三层拷打准备（{view.interviewGrill.topics.length} 个核心追问点）<AnalysisBadge meta={view.interviewGrill.analysisMeta}/>
-              </summary>
-              <ul>
-                {view.interviewGrill.topics.map((topic) => (
-                  <li key={topic.id}>
-                    <strong>
-                      {topic.sectionTitle}：{topic.quote}
-                    </strong>
-                    <br />
-                    一层事实：{topic.layer1FactCheck}
-                    <br />
-                    二层取舍：{topic.layer2TradeOff}
-                    <br />
-                    三层压力：{topic.layer3StressAndFailure}
-                    <br />
-                    三层薄弱点：{topic.weakPointAtLayer3}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-        </section>
-      )}
     </>
   );
 }
