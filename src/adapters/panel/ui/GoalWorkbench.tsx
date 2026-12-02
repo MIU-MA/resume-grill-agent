@@ -2,6 +2,8 @@ import { useState } from "react";
 import { api, type Snapshot } from "./api.js";
 import type { Goal, SearchRun, Batch } from "../../../core/tasks.js";
 import { RevisionChanges } from "../../../shared/ui/RevisionChanges.js";
+import { formatSalaryRange, readSalaryRange, SalaryRangeFields } from "../../../shared/ui/SalaryRangeFields.js";
+import type { SalaryFilter } from "../../../domain/salary.js";
 import { batchItemLabel } from "../../../shared/presentation/application-status.js";
 const terms = (value: string) =>
   value
@@ -32,6 +34,12 @@ export function GoalWorkbench({
   const goal = data.goals.find((g) => g.id === goalId) ?? data.goals[0],
     run = data.searches.find((r) => r.goalId === goal?.id),
     batch = data.batches.find((b) => b.goalId === goal?.id);
+  const [draftPay, setDraftPay] = useState<{ id?: string; period: SalaryFilter["period"]; min: string; max: string }>();
+  const pay = draftPay && draftPay.id === goal?.id ? draftPay : {
+    id: goal?.id, period: goal?.salary?.period ?? "month",
+    min: String(goal?.salary?.min ?? ""), max: String(goal?.salary?.max ?? ""),
+  };
+  const { salary, error } = readSalaryRange(pay.period, pay.min, pay.max);
   const candidateRows = goal ? (data.goalCandidates[goal.id] ?? []) : [];
   const candidates = candidateRows.map((row) => row.job);
   const visibleSelected = selected.filter((id) =>
@@ -72,6 +80,7 @@ export function GoalWorkbench({
               disabled={busy}
               onChange={(e) => {
                 setGoalId(e.target.value);
+                setDraftPay(undefined);
                 setSelected([]);
                 setChoices({});
               }}
@@ -79,7 +88,7 @@ export function GoalWorkbench({
               {data.goals.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.directions.join(" / ")} ·{" "}
-                  {g.cities.join(" / ") || "不限城市"}
+                  {[g.cities.join(" / ") || "不限城市", formatSalaryRange(g.salary)].filter(Boolean).join(" · ")}
                 </option>
               ))}
             </select>
@@ -92,12 +101,14 @@ export function GoalWorkbench({
             className="stack"
             onSubmit={(e) => {
               e.preventDefault();
+              if (error) return;
               const f = new FormData(e.currentTarget);
               void onRun(async () => {
                 const g = await api<Goal>("goals", {
                   resumeId: String(f.get("resume")),
                   directions: terms(String(f.get("directions"))),
                   cities: terms(String(f.get("cities"))),
+                  ...(salary && { salary }),
                   exclude: terms(String(f.get("exclude"))),
                   sources: terms(String(f.get("sources"))),
                   limit: Number(f.get("limit")),
@@ -156,6 +167,10 @@ export function GoalWorkbench({
                 defaultValue={goal?.limit ?? 10}
               />
             </label>
+            <SalaryRangeFields period={pay.period} min={pay.min} max={pay.max} disabled={busy}
+              onPeriodChange={(period) => setDraftPay({ id: pay.id, period, min: "", max: "" })}
+              onMinChange={(min) => setDraftPay({ ...pay, min })}
+              onMaxChange={(max) => setDraftPay({ ...pay, max })} />
             <details>
               <summary>指定招聘官网（可选）</summary>
               <textarea
@@ -164,7 +179,7 @@ export function GoalWorkbench({
                 defaultValue={goal?.sources.join("\n")}
               />
             </details>
-            <button className="primary" disabled={busy || !data.resumes.length}>
+            <button className="primary" disabled={busy || !data.resumes.length || !!error}>
               保存目标
             </button>
           </form>
@@ -174,7 +189,7 @@ export function GoalWorkbench({
             <p>
               <strong>{goal.directions.join(" / ")}</strong>
               <br />
-              {goal.cities.join(" / ") || "不限城市"} ·{" "}
+              {[goal.cities.join(" / ") || "不限城市", formatSalaryRange(goal.salary)].filter(Boolean).join(" · ")} ·{" "}
               {data.resumes.find((r) => r.id === goal.resumeId)?.name}
             </p>
             <button

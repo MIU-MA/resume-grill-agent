@@ -45,7 +45,7 @@ export function baseOperations(workspace: Workspace): OperationModule {
       );
       tool(
         "save_search_goal",
-        "记住用户明确指定的主简历、岗位方向、城市及排除项。sources 可省略，使用内置官网；不要擅自填写偏好。",
+        "记住用户明确指定的主简历、岗位方向、城市、薪资和排除项，不要擅自填写偏好。salary 可选，period 为 month 或 day，min/max 均用人民币元，可只填一端。sources 可省略，使用内置官网。",
         goalInput.shape,
         (args) => tasks.saveGoal(args),
       );

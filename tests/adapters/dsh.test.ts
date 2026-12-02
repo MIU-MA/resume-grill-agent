@@ -14,7 +14,8 @@ import { humanAction, cardAction, restoreView } from "../../src/adapters/dsh/act
 import { turnCardSelector, viewReference } from "../../src/adapters/dsh/card-model.js";
 import { rememberPage, rememberedPage } from "../../src/adapters/dsh/workbench-state.js";
 import { Tasks } from "../../src/core/tasks.js";
-import { batchView, resumeView, reviewView, workspaceView } from "../../src/adapters/dsh/views.js";
+import { batchView, bossView, resumeView, reviewView, workspaceView } from "../../src/adapters/dsh/views.js";
+import { BossWorkbench } from "../../src/adapters/dsh/BossWorkbench.js";
 import { JobRevision } from "../../src/adapters/dsh/JobRevision.js";
 import { ResumeDocument } from "../../src/adapters/dsh/ResumeDocument.js";
 import { WorkspaceOverview } from "../../src/adapters/dsh/WorkspaceOverview.js";
@@ -219,6 +220,27 @@ test("邮箱投递只需收件人与简历，冻结附件后沿用邮件确认�
   });
   assert.equal(sent.kind === "application" && sent.application.status, "sent");
   assert.equal(sends(), 1);
+});
+
+test("重新打开 BOSS 搜索后沿用本批薪资范围，以详情薪资筛选并优先显示起薪达标的岗位", async (t) => {
+  const { workspace, resume } = await setup(t);
+  const view = bossView(workspace);
+  const rows = [
+    ["部分相交", "6-10K"], ["薪资面议示例", "面议"], ["详情已核实", ""], ["低于范围示例", "3-5K"],
+  ].map(([title, salary], index) => ({
+    title, salary, url: `https://www.zhipin.com/job_detail/pay${index}.html`, company: "演示公司", description: "",
+  }));
+  view.scans.push({ id: "scan", readId: "page", resumeId: resume.id, createdAt: 1, jobs: rows });
+  view.shortlists.push({
+    id: "shortlist", goalId: "goal", scanId: "scan", resumeId: resume.id, createdAt: 1, detailsRead: 1, budget: 5,
+    salary: { period: "month", min: 8000 }, items: [{
+      ...rows[2], salary: "11-14K", status: "candidate", reasons: [], evidence: [],
+    }],
+  });
+  const html = renderToStaticMarkup(createElement(BossWorkbench, { view, busy: false, run: async () => {} }));
+  assert.match(html, /aria-label="最低薪资"[^>]*value="8000"/);
+  assert.match(html, /详情已核实.*11-14K.*部分相交/s);
+  assert.doesNotMatch(html, /低于范围示例|薪资面议示例|薪资条件已修改/);
 });
 
 test("旧宿主的工作台快照缺少 BOSS 字段时，总览仍能渲染", async (t) => {

@@ -591,6 +591,21 @@
 .rg-boss-start label { margin-top: 0; }
 .rg-boss-start > :first-child { margin-top: 0; }
 .rg-boss-start > :last-child { margin-bottom: 0; }
+.rg-native .salary-range {
+  border: 0;
+  margin: 0 0 10px;
+  min-width: 0;
+  padding: 0;
+}
+.rg-native .salary-range legend { padding: 0; }
+.rg-native .salary-range-controls {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  max-width: 440px;
+}
+.rg-native .salary-range-controls input { min-width: 0; }
 .rg-boss-browser {
   display: flex;
   align-items: center;

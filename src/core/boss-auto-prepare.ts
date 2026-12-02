@@ -7,6 +7,7 @@ import type { Workspace } from "./workspace.js";
 import { bossBatchLimit, type BossBrowserChoice, type BossScan } from "../domain/boss.js";
 import { bossSearchQuery, type BossRecruitmentFilter } from "../domain/boss-recruitment.js";
 import { extname } from "node:path";
+import { matchSalary, salaryPriority, type SalaryFilter } from "../domain/salary.js";
 
 function reviewCount(item: BossShortlistItem) {
   const labels = new Set(item.requirements
@@ -24,6 +25,7 @@ export class BossAutoPrepare {
     backend?: BossBrowserChoice;
     readCurrent?: boolean;
     recruitment?: BossRecruitmentFilter;
+    salary?: SalaryFilter;
   }) {
     const { resumeId, query, backend, readCurrent, recruitment } = input;
     const resume = this.workspace.resume(resumeId);
@@ -61,15 +63,16 @@ export class BossAutoPrepare {
       limit: saved?.limit ?? bossBatchLimit,
     };
     const shortlist = await new BossShortlists(this.workspace)
-      .collectForGoal(goal, scan.id, bossBatchLimit, recruitment);
+      .collectForGoal(goal, scan.id, bossBatchLimit, recruitment, input.salary);
     if (!hasPdf) return { note: "岗位筛选结果已更新。添加待投附件需要 PDF，可上传 PDF 或保存岗位版 PDF。" };
 
     const candidates = shortlist.items
-      .filter((item) => item.jobId && (item.status === "candidate" || (
+      .filter((item) => item.jobId && matchSalary(item.salary, input.salary) === "match" && (item.status === "candidate" || (
         item.status === "needs_review" && item.requirements &&
         !item.recruitment?.conflict && !item.recruitment?.parttime
       )))
-      .sort((a, b) => reviewCount(a) - reviewCount(b) ||
+      .sort((a, b) => salaryPriority(a.salary, input.salary) - salaryPriority(b.salary, input.salary) ||
+        reviewCount(a) - reviewCount(b) ||
         (b.skillMatches?.length ?? 0) - (a.skillMatches?.length ?? 0));
 
     const deliveries = new BossDeliveries(this.workspace);
@@ -88,7 +91,10 @@ export class BossAutoPrepare {
         skipped++;
       }
     }
-    const pending = shortlist.items.filter((item) => item.status === "needs_review").length - queuedForReview;
+    const pending = shortlist.items.filter((item) =>
+      item.status === "needs_review" && matchSalary(item.salary, input.salary) === "match").length - queuedForReview;
+    const unconfirmedPay = input.salary ? shortlist.items.filter((item) =>
+      item.status === "needs_review" && matchSalary(item.salary, input.salary) === "unknown").length : 0;
     const resultNote = skipped
       ? `${skipped} 个岗位未能准备附件，可打开岗位单独检查。`
       : !ids.length
@@ -100,6 +106,7 @@ export class BossAutoPrepare {
       resultNote,
       queuedForReview ? `已加入 ${queuedForReview} 个条件待核对的岗位，请先看 JD。` : undefined,
       pending ? `${pending} 个岗位留在列表供手动核对。` : undefined,
+      unconfirmedPay ? `${unconfirmedPay} 个岗位的薪资无法确认，已跳过。` : undefined,
     ]
       .filter(Boolean).join(" ") || undefined;
     if (!ids.length) return { note };

@@ -1,6 +1,7 @@
 import type { NativeView } from "./views.js";
 import { JobList, JobListRow } from "./JobList.js";
 import { useWorkbenchPreference } from "./workbench-state.js";
+import { formatSalaryRange, readSalaryRange, SalaryRangeFields } from "../../shared/ui/SalaryRangeFields.js";
 
 type Snapshot = Extract<NativeView, { kind: "workspace" }>;
 
@@ -13,18 +14,23 @@ export function SearchGoals({ data, resumeId, busy, open }: {
   const [direction, setDirection] = useWorkbenchPreference<string>("goal-direction", "");
   const [city, setCity] = useWorkbenchPreference<string>("goal-city", "");
   const [excluded, setExcluded] = useWorkbenchPreference<string>("goal-excluded", "");
+  const [period, setPeriod] = useWorkbenchPreference<"month" | "day">("goal-salary-period", "month");
+  const [min, setMin] = useWorkbenchPreference<string>("goal-salary-min", "");
+  const [max, setMax] = useWorkbenchPreference<string>("goal-salary-max", "");
+  const { salary, error } = readSalaryRange(period, min, max);
   return (
     <section className="rg-boss-results" aria-label="求职目标">
       <h4>求职目标 <small>{data.goals.length} 个</small></h4>
       <form className="rg-career-filters" onSubmit={(event) => {
         event.preventDefault();
-        if (busy || !resumeId || !direction.trim()) return;
+        if (busy || !resumeId || !direction.trim() || error) return;
         void open({
           action: "discover",
           goal: {
             resumeId,
             directions: [direction.trim()],
             cities: city.trim() ? [city.trim()] : [],
+            ...(salary && { salary }),
             exclude: excluded.split(/[,，]/).map((item) => item.trim()).filter(Boolean),
           },
         });
@@ -41,12 +47,15 @@ export function SearchGoals({ data, resumeId, busy, open }: {
           <input disabled={busy} value={excluded} placeholder="多个关键词用逗号隔开"
             onChange={(event) => setExcluded(event.target.value)} />
         </label>
-        <button disabled={busy || !resumeId || !direction.trim()}>查找匹配岗位</button>
+        <SalaryRangeFields period={period} min={min} max={max}
+          onPeriodChange={(value) => { setPeriod(value); setMin(""); setMax(""); }}
+          onMinChange={setMin} onMaxChange={setMax} disabled={busy} />
+        <button disabled={busy || !resumeId || !direction.trim() || !!error}>查找匹配岗位</button>
       </form>
       {data.goals.length > 0 && (
         <JobList>{data.goals.map((goal) => (
           <JobListRow key={goal.id} title={goal.directions.join(" / ")}
-            meta={[goal.cities.join(" / "), data.resumes.find((resume) => resume.id === goal.resumeId)?.name].filter(Boolean).join(" · ")}
+            meta={[goal.cities.join(" / "), formatSalaryRange(goal.salary), data.resumes.find((resume) => resume.id === goal.resumeId)?.name].filter(Boolean).join(" · ")}
             action={<button disabled={busy} onClick={() => void open({ action: "goal", goalId: goal.id })}>打开目标</button>}
           />
         ))}</JobList>

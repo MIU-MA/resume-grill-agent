@@ -673,6 +673,39 @@ test("一次搜索自动核对匹配 JD 并冻结投递，移出岗位后旧批�
   }), /过期/);
   assert.equal(f.state.confirmations, undefined);
 });
+test("薪资在详情预算前筛选，详情报价决定能否自动加入待投", async (t) => {
+  const f = await fixture(t);
+  f.boss.connect(f.link);
+  const resume = await f.workspace.createResume("主简历", "求职意向：Go开发");
+  const salaries = [
+    ...Array<string>(10).fill("3-5K"), "8-12K", "12-16K", "15-18K", "", "面议", "200元/天", "20-25K",
+  ];
+  const jobs = salaries.map((salary, index) => ({
+    title: "Go开发", company: `公司${index}`, url: `https://www.zhipin.com/job_detail/pay-${index}.html`, salary,
+  }));
+  f.state.searchRows = jobs;
+  const revisedPay = new Map([[12, "6-8K"], [13, "11-15K"], [14, "面议"], [16, "面议"]]);
+  f.state.details = Object.fromEntries(jobs.map((job, i) => [job.url, {
+    ...f.state.detail, ...job, description: "开发 Go 服务\n岗位类型：全职",
+    facts: { salary: revisedPay.get(i) ?? "", city: "", education: "", experience: "" },
+  }]));
+  const salary = { period: "month", min: 10000, max: 20000 };
+  const view = await humanAction(f.workspace, { action: "boss-auto-prepare", resumeId: resume.id, salary });
+  assert.equal(view.kind, "boss");
+  const shortlist = view.shortlists[0];
+  assert.deepEqual(shortlist.salary, salary);
+  assert.equal(shortlist.detailsRead, 6);
+  assert.deepEqual(f.state.inspected, [11, 12, 16, 10, 13, 14].map((i) => jobs[i].url));
+  assert.equal(shortlist.items[12].status, "excluded");
+  assert.equal(shortlist.items[12].salary, "6-8K");
+  assert.equal(shortlist.items[14].status, "needs_review");
+  assert.equal(shortlist.items[16].status, "needs_review");
+  const group = view.groups.find((g) => g.id === view.groupFocus);
+  assert.deepEqual(group?.items.map(({ deliveryId }) =>
+    view.deliveries.find(({ id }) => id === deliveryId)?.url), [11, 13, 10].map((i) => jobs[i].url));
+  assert.equal(f.state.confirmations, undefined);
+});
+
 test("自动准备从当前页生成 10 个匹配岗位的待确认批次", async (t) => {
   const f = await fixture(t);
   f.boss.connect(f.link);

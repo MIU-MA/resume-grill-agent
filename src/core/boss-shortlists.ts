@@ -19,6 +19,7 @@ import {
 import type { BossScan } from "../domain/boss.js";
 import { BossDetailError } from "../domain/boss-inspection.js";
 import type { Goal } from "./tasks.js";
+import { matchSalary, salaryFilter, salaryPriority, type SalaryFilter } from "../domain/salary.js";
 
 const norm = (s: string) => s.normalize("NFKC").replace(/\s/g, "").toLowerCase();
 
@@ -26,6 +27,7 @@ export type BossShortlistItem = {
   url: string;
   title: string;
   company: string;
+  salary?: string;
   jobId?: string;
   status: "candidate" | "needs_review" | "excluded" | "not_read";
   reasons: string[];
@@ -41,6 +43,7 @@ export type BossShortlist = {
   scanId: string;
   resumeId?: string;
   recruitment?: BossRecruitmentFilter;
+  salary?: SalaryFilter;
   createdAt: number;
   detailsRead: number;
   budget: number;
@@ -50,13 +53,14 @@ export type BossShortlist = {
 export class BossShortlists {
   constructor(readonly workspace: Workspace) {}
 
-  async collect(goalId: string, scanId: string, budget = 5, recruitment: BossRecruitmentFilter = "all") {
+  async collect(goalId: string, scanId: string, budget = 5, recruitment: BossRecruitmentFilter = "all", salary?: SalaryFilter) {
     const goal = this.workspace.store.get<Goal>("goal", goalId);
-    return this.collectForGoal(goal, scanId, budget, recruitment);
+    return this.collectForGoal(goal, scanId, budget, recruitment, salary ?? goal.salary);
   }
 
-  async collectForGoal(goal: Goal, scanId: string, budget = 5, recruitment: BossRecruitmentFilter = "all") {
+  async collectForGoal(goal: Goal, scanId: string, budget = 5, recruitment: BossRecruitmentFilter = "all", salary?: SalaryFilter) {
     z.number().int().min(1).max(10).parse(budget);
+    if (salary) salaryFilter.parse(salary);
     const scan = this.workspace.store.get<BossScan>("boss-scan", scanId);
     const resume = this.workspace.resume(goal.resumeId);
     if (scan.blocked) throw new Error(scan.blocked);
@@ -66,12 +70,13 @@ export class BossShortlists {
         url: row.url,
         title: row.title,
         company: row.company,
+        ...(row.salary && { salary: row.salary }),
         status: "not_read",
         reasons: [],
         evidence: [],
         recruitment: hint,
       };
-      return { row, item, kind: hint.kind };
+      return { row, item, kind: hint.kind, pay: matchSalary(row.salary, salary), priority: salaryPriority(row.salary, salary) };
     });
     const run: BossShortlist = {
       id: randomUUID(),
@@ -79,6 +84,7 @@ export class BossShortlists {
       scanId,
       resumeId: resume.id,
       recruitment,
+      ...(salary && { salary }),
       createdAt: Date.now(),
       detailsRead: 0,
       budget,
@@ -87,7 +93,8 @@ export class BossShortlists {
     const directions = goal.directions.map(bossDirection);
     const rank = (kind: Recruitment["kind"]) =>
       recruitment === "all" || kind === recruitment ? 0 : kind === "unknown" ? 1 : 2;
-    rows.sort((a, b) => rank(a.kind) - rank(b.kind));
+    rows.sort((a, b) => Number(rank(a.kind) === 2) - Number(rank(b.kind) === 2) ||
+      a.priority - b.priority || rank(a.kind) - rank(b.kind));
     const boss = new Boss(this.workspace);
     const sent = new BossDeliveries(this.workspace).list().filter((d) => d.status !== "prepared");
     let stopped = false;
@@ -103,7 +110,12 @@ export class BossShortlists {
       }
     };
 
-    for (const { row, item } of rows) {
+    for (const { row, item, pay } of rows) {
+      if (pay === "outside" || pay === "different_period") {
+        item.status = "excluded";
+        item.reasons.push(pay === "outside" ? "列表报价不在所选薪资范围" : "列表报价的计薪周期与筛选条件不同");
+        continue;
+      }
       if (sent.some((d) =>
         d.url === row.url || (goal.skipAppliedCompanies && norm(d.company) === norm(row.company)),
       )) {
@@ -134,6 +146,14 @@ export class BossShortlists {
         run.detailsRead++;
         const job = await readDetail(row.url);
         item.jobId = job.id;
+        if (job.facts?.salary.trim()) item.salary = job.facts.salary.trim();
+        const detailPay = matchSalary(item.salary, salary);
+        if (detailPay !== "match") {
+          item.status = detailPay === "unknown" ? "needs_review" : "excluded";
+          item.reasons.push(detailPay === "unknown" ? "薪资未披露或报价不足以确认，未加入待投"
+            : detailPay === "different_period" ? "详情报价的计薪周期与筛选条件不同" : "详情报价不在所选薪资范围");
+          continue;
+        }
         item.recruitment = classifyBossRecruitment(job.role, row.description, job.jd, job.facts);
         const { kind, conflict, parttime } = item.recruitment;
         item.requirements = checkBossRequirements(job.jd, resume.text, goal.cities, kind, {

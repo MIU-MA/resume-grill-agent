@@ -10,6 +10,8 @@ import {
 } from "../infrastructure/careers/contracts.js";
 import { crawlCareerSites } from "../infrastructure/careers/sites.js";
 import { matchesJob } from "../domain/job-search.js";
+import { careerSalary } from "../domain/career-salary.js";
+import { matchSalary, salaryFilter } from "../domain/salary.js";
 import { requireCompanyWebsite } from "../domain/boss.js";
 import {
   tailoringSections,
@@ -24,6 +26,7 @@ export const goalInput = z
     resumeId: z.string(),
     directions: z.array(z.string().trim().min(1).max(80)).min(1).max(8),
     cities: z.array(z.string().trim().min(1).max(40)).max(8).default([]),
+    salary: salaryFilter.optional(),
     exclude: z.array(z.string().trim().min(1).max(80)).max(30).default([]),
     sources: z.array(sourceUrlSchema).max(12).default([]),
     limit: z.number().int().min(1).max(20).default(10),
@@ -142,7 +145,8 @@ export class Tasks {
       );
     });
   }
-  private assess(job: Job, goal: Goal, activeJobs?: readonly Job[]): Candidate | undefined {
+  private assess(job: Job, goal: Goal, activeJobs?: readonly Job[],
+    salarySkipped?: Set<string>): Candidate | undefined {
     const haystack = normalized(`${job.company}\n${job.role}\n${job.jd}`);
     if (
       goal.exclude.some((term) => haystack.includes(normalized(term))) ||
@@ -150,12 +154,18 @@ export class Tasks {
       this.applied(job, goal, activeJobs)
     )
       return;
+    const pay = goal.salary ? careerSalary(job.jd) : undefined;
+    if (goal.salary && matchSalary(pay, goal.salary) !== "match") {
+      salarySkipped?.add(job.sourceUrl + "\n" + normalized(job.role));
+      return;
+    }
     const city = goal.cities.find((city) =>
       normalized(job.jd).includes(normalized(city)),
     );
     return {
       jobId: job.id,
       reasons: [
+        ...(pay ? ["岗位薪资：" + pay] : []),
         `岗位名称或职责命中：${goal.directions.filter((direction) => matchesJob(job.role, job.jd, [direction])).join("、")}`,
         city
           ? `岗位正文出现：${city}`
@@ -192,6 +202,7 @@ export class Tasks {
     let pages = 0;
     let incomplete = false;
     const seen = new Set<string>();
+    const salarySkipped = new Set<string>();
     const activeJobs = store.activeApplicationJobs<Job>();
     const consume = (page: CareerPage) => {
       const rows = page.jobs?.length
@@ -224,7 +235,7 @@ export class Tasks {
           sourceUrl,
           ...(recipient ? { recipient } : {}),
         };
-        const candidate = this.assess(provisional, goal, activeJobs);
+        const candidate = this.assess(provisional, goal, activeJobs, salarySkipped);
         if (!candidate) continue;
         const key = `${sourceUrl}\n${normalized(row.role)}`;
         if (seen.has(key)) continue;
@@ -315,6 +326,9 @@ export class Tasks {
         : "complete";
     run.notes.push(
       "仅使用公开网页实际提取的 JD；不把搜索摘要或招聘入口当成具体岗位。动态列表及登录页可能无法读取。",
+    );
+    if (salarySkipped.size) run.notes.push(
+      salarySkipped.size + " 个岗位的已披露薪资与目标不符，或未找到可核实的同周期薪资。",
     );
     if (!run.candidates.length)
       run.notes.push(

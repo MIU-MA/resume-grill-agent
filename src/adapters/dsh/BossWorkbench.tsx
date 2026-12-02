@@ -1,6 +1,8 @@
 import { useWorkbenchPreference } from "./workbench-state.js";
 import type { NativeView } from "./views.js";
 import { bossBatchLimit, type BossBrowserChoice } from "../../domain/boss.js";
+import { matchSalary, salaryPriority, type SalaryFilter } from "../../domain/salary.js";
+import { formatSalaryRange, readSalaryRange, SalaryRangeFields } from "../../shared/ui/SalaryRangeFields.js";
 import {
   bossRecruitmentFilter,
   bossSearchQuery,
@@ -96,14 +98,32 @@ export function BossWorkbench({
       ? latest
       : undefined;
   const shortlist = view.shortlists.find((item) => item.scanId === scan?.id && item.resumeId === resumeId);
+  const previousSalary = shortlist?.salary;
+  const month = previousSalary?.period === "month" ? previousSalary : undefined;
+  const day = previousSalary?.period === "day" ? previousSalary : undefined;
+  const [chosenPeriod, setPeriod] = useWorkbenchPreference<SalaryFilter["period"] | "">("boss-salary-period", previousSalary?.period ?? "");
+  const [monthMin, setMonthMin] = useWorkbenchPreference("boss-month-min", String(month?.min ?? ""));
+  const [monthMax, setMonthMax] = useWorkbenchPreference("boss-month-max", String(month?.max ?? ""));
+  const [dayMin, setDayMin] = useWorkbenchPreference("boss-day-min", String(day?.min ?? ""));
+  const [dayMax, setDayMax] = useWorkbenchPreference("boss-day-max", String(day?.max ?? ""));
+  const period = chosenPeriod || (recruitment === "internship" ? "day" : "month");
+  const monthly = period === "month";
+  const min = monthly ? monthMin : dayMin;
+  const max = monthly ? monthMax : dayMax;
+  const { salary, error: salaryError } = readSalaryRange(period, min, max);
   const assessed = new Map(shortlist?.items.map((item) => [item.url, item]));
-  const visibleJobs = (scan?.jobs ?? [])
+  const appliedSalary = shortlist ? shortlist.salary : salary;
+  const jobsByType = (scan?.jobs ?? [])
     .map((job) => {
       const item = assessed.get(job.url);
       const { kind } = item?.recruitment ?? classifyBossRecruitment(job.title, job.description);
-      return { job, item, kind };
+      return { job, item, kind, pay: item?.salary ?? job.salary };
     })
     .filter(({ kind }) => recruitment === "all" || kind === "unknown" || kind === recruitment);
+  const visibleJobs = appliedSalary ? jobsByType
+    .filter(({ pay }) => matchSalary(pay, appliedSalary) === "match")
+    .sort((a, b) => salaryPriority(a.pay, appliedSalary) - salaryPriority(b.pay, appliedSalary))
+    : jobsByType;
   const browser = view.browserState?.backend;
   const browserName = browserOptions.find(([value]) => value === browser)?.[1];
   const switchingBrowser = view.connected && browserChoice !== "auto" && browserChoice !== browser;
@@ -127,6 +147,7 @@ export function BossWorkbench({
       resumeId,
       backend: browserChoice,
       recruitment,
+      ...(salary && { salary }),
       ...(override ? { query: override } : {}),
       ...(readCurrent ? { readCurrent: true } : {}),
     });
@@ -213,7 +234,7 @@ export function BossWorkbench({
       {hasResume && (
         <form onSubmit={(event) => {
           event.preventDefault();
-          if (busy || (needsDirection && !keyword)) return;
+          if (busy || salaryError || (needsDirection && !keyword)) return;
           resumeSearch(keyword || (scan?.blocked ? previousKeyword : undefined), readCurrent);
         }}>
           <label>岗位关键词
@@ -233,7 +254,9 @@ export function BossWorkbench({
               ))}
             </select>
           </label>
-          <button className="rg-primary" disabled={busy || (needsDirection && !keyword)}>
+          <SalaryRangeFields period={period} min={min} max={max} onPeriodChange={setPeriod}
+            onMinChange={monthly ? setMonthMin : setDayMin} onMaxChange={monthly ? setMonthMax : setDayMax} disabled={busy} />
+          <button className="rg-primary" disabled={busy || !!salaryError || (needsDirection && !keyword)}>
             {busy ? "正在处理…" : resumeAction}
           </button>
         </form>
@@ -255,11 +278,15 @@ export function BossWorkbench({
             <p role="status">{scan.blocked}</p>
           ) : (
             <>
-              <h4>岗位列表 <small>{scan.query ? `${scan.query} · ` : ""}{visibleJobs.length} 个</small></h4>
+              <h4>岗位列表 <small>{scan.query ? `${scan.query} · ` : ""}{visibleJobs.length} 个{appliedSalary && ` · ${formatSalaryRange(appliedSalary)}`}</small></h4>
+              {shortlist && formatSalaryRange(salary) !== formatSalaryRange(appliedSalary) &&
+                <p className="rg-note">薪资条件已修改，重新搜索后会更新本批结果。</p>}
               {view.canEditQueue && selected && !selected.hasPdf && <p className="rg-note">加入待投前，请选一份 PDF 简历。</p>}
-              {!visibleJobs.length && <p className="rg-note">当前列表没有{recruitmentLabels[recruitment]}岗位。可切换类型或重新搜索。</p>}
+              {!visibleJobs.length && <p className="rg-note">{appliedSalary
+                ? "当前列表没有能确认符合薪资范围的岗位。可调整金额或清空薪资条件后重新搜索。"
+                : `当前列表没有${recruitmentLabels[recruitment]}岗位。可切换类型或重新搜索。`}</p>}
               <JobList>
-                {visibleJobs.map(({ job, item, kind }) => {
+                {visibleJobs.map(({ job, item, kind, pay }) => {
                   const queueStatus = bossQueueStatus(view, job.url);
                   const jd = item?.jobId ? view.jobDescriptions?.[item.jobId] : undefined;
                   return (
@@ -272,7 +299,7 @@ export function BossWorkbench({
                       <span className="rg-status" data-tone={item?.status === "candidate" ? "success" : item?.status === "needs_review" ? "warning" : undefined}>
                         {shortlistLabels[item?.status ?? "not_read"]}
                       </span>
-                      {[job.company, job.salary, recruitmentLabels[kind]].filter(Boolean).join(" · ")}
+                      {[job.company, pay, recruitmentLabels[kind]].filter(Boolean).join(" · ")}
                       {!!item?.reasons.length && <div>{item.reasons.join("；")}</div>}
                     </>}
                     details={jd ? <>

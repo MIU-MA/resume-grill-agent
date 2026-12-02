@@ -6,6 +6,7 @@ import { BossDeliveries } from "../../core/boss-deliveries.js";
 import { BossGroups } from "../../core/boss-groups.js";
 import { BossShortlists } from "../../core/boss-shortlists.js";
 import { BossAutoPrepare } from "../../core/boss-auto-prepare.js";
+import { salaryFilter } from "../../domain/salary.js";
 import { BossArchives, bossTaskKinds } from "../../core/boss-archives.js";
 import { bossBatchLimit, bossBrowserChoice } from "../../domain/boss.js";
 import { bossRecruitmentFilter } from "../../domain/boss-recruitment.js";
@@ -46,6 +47,7 @@ export const bossActionSchema = z.discriminatedUnion("action", [
       scanId: z.string(),
       budget: z.number().int().min(1).max(10),
       recruitment: bossRecruitmentFilter.optional(),
+      salary: salaryFilter.optional(),
     })
     .strict(),
   z
@@ -109,6 +111,7 @@ export const bossActionSchema = z.discriminatedUnion("action", [
     action: z.literal("boss-auto-prepare"),
     resumeId: z.string().min(1),
     recruitment: bossRecruitmentFilter.optional(),
+    salary: salaryFilter.optional(),
     query: z.string().trim().min(1).max(120).optional(),
     backend: bossBrowserChoice.optional(),
     readCurrent: z.boolean().optional(),
@@ -190,6 +193,7 @@ export async function bossAction(
       input.scanId,
       input.budget,
       input.recruitment,
+      input.salary,
     );
     return bossView(workspace);
   }

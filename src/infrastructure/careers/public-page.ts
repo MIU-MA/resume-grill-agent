@@ -13,6 +13,7 @@ import {
 } from "./contracts.js";
 import { ResourceCache } from "./resource-cache.js";
 import { companyFromCareerUrl } from "./sites.js";
+import { careerSalary } from "../../domain/career-salary.js";
 
 const ROLE_PATTERN =
   /工程师|开发|设计师|经理|运营|专员|分析师|研究员|实习生|助理|总监|顾问|销售|会计|财务|出纳|人事|行政|客服|采购|测试|运维|编辑|策划|engineer|developer|designer|analyst|manager|intern|scientist|accountant|recruiter|support|sales|operations/i;
@@ -44,12 +45,29 @@ function descriptionDocument(html: string) {
 
 function descriptionLines($: ReturnType<typeof load>) {
   $("br").replaceWith("\n");
-  $("p,div,section,article,li,td,h1,h2,h3,h4,h5,h6").append("\n");
+  $("p,div,section,article,li,dt,dd,th,td,h1,h2,h3,h4,h5,h6").append("\n");
   return $("body")
     .text()
     .split(/\n+/)
     .map((line) => line.replace(/\s+/g, " ").trim())
     .filter(Boolean);
+}
+
+function publishedBaseSalary(posting: Record<string, unknown> | undefined) {
+  const base = posting?.baseSalary;
+  if (!base || typeof base !== "object" || !("currency" in base) ||
+      !/^(CNY|RMB)$/i.test(String(base.currency)) || !("value" in base)) return;
+  const rate = base.value;
+  if (!rate || typeof rate !== "object") return;
+  const { unitText, value, minValue, maxValue } = rate as Record<string, unknown>;
+  const unit = ({ DAY: "天", MONTH: "月", YEAR: "年" } as Record<string, string>)[String(unitText).toUpperCase()];
+  const positive = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n > 0;
+  if (!unit) return;
+  if (positive(minValue) && positive(maxValue) && minValue <= maxValue)
+    return minValue + "-" + maxValue + "元/" + unit;
+  if (positive(minValue) && maxValue == null && value == null) return minValue + "元/" + unit + "以上";
+  if (positive(maxValue) && minValue == null && value == null) return maxValue + "元/" + unit + "以下";
+  if (positive(value) && minValue == null && maxValue == null) return value + "元/" + unit;
 }
 
 function extractJobDescription(
@@ -64,10 +82,14 @@ function extractJobDescription(
     const text = descriptionLines(descriptionDocument(structured))
       .join("\n")
       .trim();
-    if (text) return text.slice(0, MAX_DESCRIPTION_LENGTH);
+    if (text) {
+      const pay = publishedBaseSalary(postings[0]);
+      return (pay ? "薪资：" + pay + "\n" + text : text).slice(0, MAX_DESCRIPTION_LENGTH);
+    }
   }
   if (!role || NON_JOB_HEADING.test(role)) return undefined;
   const $ = descriptionDocument(html);
+  $('[class*="recommend"],[class*="Recommend"],[class*="related"],[class*="Related"]').remove();
   if (
     $("h1")
       .toArray()
@@ -115,9 +137,10 @@ function extractJobDescription(
     }
   }
   finish();
-  return result.length
-    ? result.join("\n").slice(0, MAX_DESCRIPTION_LENGTH)
-    : undefined;
+  if (!result.length) return undefined;
+  const jd = result.join("\n");
+  const pay = publishedBaseSalary(postings[0]) ?? careerSalary(lines.join("\n"));
+  return (pay && !careerSalary(jd) ? "薪资：" + pay + "\n" + jd : jd).slice(0, MAX_DESCRIPTION_LENGTH);
 }
 
 export function isPublicAddress(address: string): boolean {

@@ -12,6 +12,7 @@ import { ResumeProfileEditor } from "./ResumeProfileEditor.js";
 import { JobRevision } from "./JobRevision.js";
 import { registerWorkbench } from "./workbench.js";
 import { RevisionChanges } from "../../shared/ui/RevisionChanges.js";
+import { formatSalaryRange } from "../../shared/ui/SalaryRangeFields.js";
 import { turnCardSelector, viewReference } from "./card-model.js";
 import { hasCapability } from "../../shared/capabilities.js";
 import {
@@ -465,7 +466,7 @@ export function NativeCard({
         <>
           <h3>
             {view.goal.directions.join(" / ")} ·{" "}
-            {view.goal.cities.join(" / ") || "不限城市"}
+            {[view.goal.cities.join(" / ") || "不限城市", formatSalaryRange(view.goal.salary)].filter(Boolean).join(" · ")}
           </h3>
           <p>已保存目标，以下岗位来自实际 JD。先选岗位，再让助手逐份分析。</p>
           {view.candidates.map((c) => (
@@ -601,7 +602,7 @@ export function NativeCard({
               onClick={() => void run({ action: "goal", goalId: goal.id })}
             >
               {goal.directions.join(" / ")} ·{" "}
-              {goal.cities.join(" / ") || "不限城市"}
+              {[goal.cities.join(" / ") || "不限城市", formatSalaryRange(goal.salary)].filter(Boolean).join(" · ")}
             </button>
           ))}
           {!view.goals.length && (

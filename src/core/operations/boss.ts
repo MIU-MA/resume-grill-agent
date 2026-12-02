@@ -7,6 +7,7 @@ import { BossGroups } from "../boss-groups.js";
 import { BossShortlists } from "../boss-shortlists.js";
 import { bossBatchLimit } from "../../domain/boss.js";
 import { bossRecruitmentFilter } from "../../domain/boss-recruitment.js";
+import { salaryFilter } from "../../domain/salary.js";
 
 export function bossOperations(workspace: Workspace): OperationModule {
   const boss = new Boss(workspace);
@@ -76,9 +77,10 @@ export function bossOperations(workspace: Workspace): OperationModule {
           scanId: z.string(),
           budget: z.number().int().min(1).max(10).default(5),
           recruitment: bossRecruitmentFilter.optional(),
+          salary: salaryFilter.optional().describe("人民币薪资范围，可仅填一端。月薪、日薪分别核对。省略时沿用目标中的条件。"),
         },
-        ({ goalId, scanId, budget, recruitment }) =>
-          new BossShortlists(workspace).collect(goalId, scanId, budget, recruitment),
+        ({ goalId, scanId, budget, recruitment, salary }) =>
+          new BossShortlists(workspace).collect(goalId, scanId, budget, recruitment, salary),
       );
       tool(
         "boss_prepare_group",

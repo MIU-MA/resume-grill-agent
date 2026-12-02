@@ -43,6 +43,58 @@ const page = (
     "https://example.com/jobs/1",
   );
 
+test("官网按保存的期望薪资查找，逐职位核验广告报价并在准备时重新筛选", async (t) => {
+  const f = await setup(t);
+  const posting = (title: string, description: string, rate?: number, currency = "CNY") => ({
+    "@type": "JobPosting", title, description: "负责 Go API 开发与测试。<p>" + description + "</p>",
+    ...(rate && { baseSalary: { currency, value: { value: rate, unitText: "MONTH" } } }),
+  });
+  const source = "https://example.com/jobs";
+  const html = '<script type="application/ld+json">' + JSON.stringify([
+    posting("Go A", "福利补贴：20000元/月"),
+    posting("Go B", "项目预算 20000元/月"),
+    posting("Go C", "", 5000),
+    posting("Go D", "日薪：250"),
+    posting("Go E", "", 18000),
+    posting("Go F", "薪资：面议；推荐职位；月薪：25000"),
+    posting("Go G", "", 21000, "USD"),
+  ]) + "</script>";
+  const read = async () => extractCareerEmails(html, source);
+  const tasks = new Tasks(f.workspace, read);
+  const base = { resumeId: f.resume.id, directions: ["Go"], sources: [source] };
+  const monthly = tasks.saveGoal({ ...base, salary: { period: "month", min: 15000 } });
+  const run = await tasks.discover(monthly.id);
+  assert.equal(run.candidates.length, 1);
+  assert.equal(tasks.candidates(monthly.id)[0].job.role, "Go E");
+  assert.ok(run.candidates[0].reasons.some((reason) => reason.includes("18000元/月")));
+  assert.ok(run.notes.some((note) => note.includes("6 个岗位")));
+  const daily = tasks.saveGoal({ ...base, salary: { period: "day", min: 240, max: 270 } });
+  const dailyRun = await tasks.discover(daily.id);
+  assert.equal(tasks.candidates(daily.id)[0].job.role, "Go D");
+  const blocked = await tasks.prepareBatch(monthly.id, [{ jobId: dailyRun.candidates[0].jobId, keepOriginal: true }]);
+  assert.equal(blocked.items[0].status, "blocked");
+  await tasks.discover(tasks.saveGoal(base).id);
+  assert.deepEqual(new Tasks(f.workspace).candidates(monthly.id).map(({ job }) => job.role), ["Go E"]);
+});
+
+test("官网同一页的薪资按职位卡片读取，不引用推荐职位报价", () => {
+  const html = '<article><h2>Go 开发工程师</h2><h3>岗位职责</h3><p>维护 API</p><h3>薪资待遇</h3><p>20000元/月</p></article>' +
+    '<article><h2>运维工程师</h2><h3>岗位职责</h3><p>运维部署</p><aside>薪资：30000元/月</aside></article>';
+  const result = extractCareerEmails(html, "https://example.com/jobs");
+  assert.match(result.jobs![0].jobDescription!, /20000元\/月/);
+  assert.doesNotMatch(result.jobs![1].jobDescription!, /20000|30000/);
+});
+
+test("结构化单端报价保留币种、周期和方向", () => {
+  const jobs = [{ minValue: 17000 }, { maxValue: 20000 }].map((bound, i) => ({
+    "@type": "JobPosting", title: "Go " + i, description: "开发 Go 服务",
+    baseSalary: { currency: "CNY", value: { ...bound, unitText: "MONTH" } },
+  }));
+  const page = extractCareerEmails('<script type="application/ld+json">' + JSON.stringify(jobs) + "</script>", "https://example.com/jobs");
+  assert.match(page.jobs![0].jobDescription!, /17000元\/月以上/);
+  assert.match(page.jobs![1].jobDescription!, /20000元\/月以下/);
+});
+
 test("临时文件错误修复后可重试失败批次，并复用原批次编号", async (t) => {
   const f = await setup(t),
     tasks = new Tasks(f.workspace);
