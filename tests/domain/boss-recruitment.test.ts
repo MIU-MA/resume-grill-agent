@@ -72,6 +72,30 @@ test("核对真实 BOSS 页头格式和标题中的届别", () => {
   assert.equal(classifyBossRecruitment("前端开发工程师", "", jd, facts).kind, "fulltime");
   const earlyCareer = { ...facts, experience: "1年以内" };
   assert.equal(classifyBossRecruitment("前端开发工程师", "", jd, earlyCareer).kind, "fulltime");
+  assert.equal(
+    classifyBossRecruitment("后端开发工程师", "", "负责接口开发", {
+      ...facts,
+      experience: "经验不限",
+      salary: "15-25K",
+    }).kind,
+    "fulltime",
+  );
+  assert.equal(
+    classifyBossRecruitment("后端开发工程师", "", "负责接口开发", {
+      ...facts,
+      experience: "3-5年经验",
+      salary: "1.5万-2.5万/月",
+    }).kind,
+    "fulltime",
+  );
+  assert.equal(
+    classifyBossRecruitment("后端开发工程师", "", "负责接口开发", {
+      ...facts,
+      experience: "经验不限",
+      salary: "300-400元/天",
+    }).kind,
+    "unknown",
+  );
   assert.equal(checkBossRequirements(jd, "工作年限：0 年", [], "fulltime", {
     title: "前端开发工程师", facts: earlyCareer,
   }).find(({ label }) => label === "工作年限")?.status, "matched");

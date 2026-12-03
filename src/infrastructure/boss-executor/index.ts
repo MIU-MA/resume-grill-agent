@@ -250,7 +250,7 @@ export class BossExecutor {
       if (!(error instanceof Error && navigationInterruption.test(error.message)))
         throw error;
     }
-    const deadline = Date.now() + 4000;
+    const deadline = Date.now() + 8000;
     // Wait on the same tab. Never navigate again if the first request redirects.
     for (;;) {
       const result = await this.readJobs(query);

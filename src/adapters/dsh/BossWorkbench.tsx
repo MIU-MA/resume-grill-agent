@@ -121,7 +121,7 @@ export function BossWorkbench({
     })
     .filter(({ kind }) => recruitment === "all" || kind === "unknown" || kind === recruitment);
   const visibleJobs = appliedSalary ? jobsByType
-    .filter(({ pay }) => matchSalary(pay, appliedSalary) === "match")
+    .filter(({ pay }) => matchSalary(pay, appliedSalary) === "match" || !pay?.trim())
     .sort((a, b) => salaryPriority(a.pay, appliedSalary) - salaryPriority(b.pay, appliedSalary))
     : jobsByType;
   const browser = view.browserState?.backend;

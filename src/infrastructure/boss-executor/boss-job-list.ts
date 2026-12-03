@@ -85,7 +85,10 @@ export function readBossJobList(): {
       .trim();
     if (!title) continue;
     seen.add(href);
-    const salary = card.querySelector(".salary")?.textContent?.trim() ?? "";
+    const salary =
+      card
+        .querySelector('.salary, .job-salary, [class*="salary"]')
+        ?.textContent?.trim() ?? "";
     jobs.push({
       title,
       company:

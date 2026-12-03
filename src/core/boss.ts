@@ -225,14 +225,16 @@ export class Boss {
     const detail = result.data;
     if (detail.kind === "login" || detail.kind === "verification")
       throw new BossDetailError("BOSS 需要登录或安全验证，请在浏览器处理后再读。", "session");
+    const normText = (value: string) =>
+      value.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
     if (
       detail.kind !== "detail" ||
       !detail.matched ||
       detail.truncated ||
       detail.blockers.length ||
       detail.url !== url ||
-      detail.title !== expected.title ||
-      detail.company !== expected.company ||
+      normText(detail.title) !== normText(expected.title) ||
+      normText(detail.company) !== normText(expected.company) ||
       !detail.description.trim()
     )
       throw new BossDetailError("岗位身份或完整 JD 未核对通过，请在官网检查。", "job");

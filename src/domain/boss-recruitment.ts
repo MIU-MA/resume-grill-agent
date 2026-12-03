@@ -2,6 +2,7 @@ import { z } from "zod";
 import { parseResumeStructure } from "./resume-structure.js";
 import type { BossJobFacts } from "./boss-inspection.js";
 import { matchesJobTitle } from "./job-search.js";
+import { parseSalary } from "./salary.js";
 import { educationTimelineEvidence, workTimelineEvidence } from "./resume-timeline.js";
 
 export const bossRecruitmentFilter = z.enum(["all", "internship", "campus", "fulltime"]);
@@ -44,8 +45,9 @@ const cohortList = new RegExp(
 type Signal = "internship" | "campus" | "campusCohort" | "social" | "fulltime" | "parttime";
 const parttimeAlternatives = /(?:兼职[^。；\n]{0,12}全职|全职[^。；\n]{0,12}兼职)/;
 const pageInternship = /([1-7])\s*天\s*[/／]\s*周(?:\s*(\d+)\s*个?月)?/;
-const pageExperience = /^(\d+)\s*(?:[-–—~至到]\s*\d+\s*年|年(?:及?以上|以上|\+))$/;
-const pageExperienceMaximum = /^(\d+)\s*年(?:以内|以下)$/;
+const pageExperience = /^(\d+)\s*(?:[-–—~至到]\s*\d+\s*年|年(?:及?以上|以上|\+))(?:经验)?$/;
+const pageExperienceMaximum = /^(\d+)\s*年(?:以内|以下)(?:经验)?$/;
+const pageExperienceAny = /^(?:经验不限|不限经验)$/;
 
 function recruitmentSignal(text: string, source: Recruitment["evidence"][number]["source"]) {
   const title = source === "title";
@@ -105,9 +107,10 @@ export function classifyBossRecruitment(title: string, list: string, jd?: string
   const confirmed = jd === undefined ? signals : primary;
   // Regular monthly salary and a platform work-experience band can establish the type together.
   // An explicit label or a competing student, contract or part-time signal takes precedence.
+  const exp = facts ? normalize(facts.experience).trim() : "";
   const regularWork = facts && !signals.size &&
-    (pageExperience.test(facts.experience) || pageExperienceMaximum.test(facts.experience)) &&
-    /^\d+(?:\.\d+)?\s*[-–—~]\s*\d+(?:\.\d+)?[kK](?:\s*·\s*\d+薪)?$/.test(normalize(facts.salary)) &&
+    (pageExperience.test(exp) || pageExperienceMaximum.test(exp) || pageExperienceAny.test(exp)) &&
+    parseSalary(facts.salary)?.period === "month" &&
     !/实习岗位|在校生|应届生专项|非全职|兼职|劳务承揽|项目制|短期用工|小时工|劳务派遣/.test(normalize(title + "\n" + (jd ?? "")));
   if (regularWork) evidence.push({ source: "page", quote: `${facts.experience} · ${facts.salary}` });
   const kind = conflict || confirmed.has("parttime") || (!confirmed.size && !regularWork) ? "unknown"
