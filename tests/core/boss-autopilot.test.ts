@@ -8,6 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Boss } from "../../src/core/boss.js";
 import { BossAutopilot, bossRunProgress } from "../../src/core/boss-autopilot.js";
 import { BossDeliveries } from "../../src/core/boss-deliveries.js";
+import { BossGroups } from "../../src/core/boss-groups.js";
 import { operations } from "../../src/core/operations.js";
 import { Tasks } from "../../src/core/tasks.js";
 import { Workspace } from "../../src/core/workspace.js";
@@ -149,17 +150,52 @@ test("冻结期间本轮暂停，撤销事务并清理临时图片", async (t) =
 });
 
 test("自动投递跳过人工待投记录，联系回执不匹配时禁止重试", async (t) => {
-  const { deliveries, controls, store, resume, job } = await setup(t);
+  const { deliveries, controls, workspace, resume, job } = await setup(t);
   const pending = await deliveries.prepare(resume.id, job.id);
   await assert.rejects(deliveries.submitForRun(resume.id, job.id, () => {}), /已有待投/);
   assert.equal(controls.previews, 1);
   assert.equal(controls.confirmations, 0);
-  store.remove("boss-delivery", pending.id);
+  new BossGroups(workspace).removeStandalone(pending.id);
   controls.wrongContact = true;
   const outcome = await deliveries.submitForRun(resume.id, job.id, () => {});
   assert.equal(outcome.status, "uncertain");
   await assert.rejects(deliveries.submitForRun(resume.id, job.id, () => {}), /已有待投或执行记录/);
   assert.equal(controls.confirmations, 1);
+});
+
+test("人工移出待投后自动投递重新核对并冻结新任务，旧草稿不可复用", async (t) => {
+  const f = await setup(t);
+  const pending = await f.deliveries.prepare(f.resume.id, f.job.id);
+  const run = async () => f.auto.wait((await f.auto.start(f.goal.id)).id);
+  assert.equal((await run()).skipped, 1);
+  assert.deepEqual(f.inspected, []);
+  new BossGroups(f.workspace).removeStandalone(pending.id);
+  assert.ok(f.deliveries.get(pending.id).withdrawnAt);
+  const result = await run();
+  assert.equal(result.sent, 1, result.note);
+  assert.deepEqual(f.inspected, [f.job.sourceUrl]);
+  const sent = f.deliveries.list().find(d => d.status === "finished")!;
+  assert.equal(sent.url, pending.url);
+  assert.notEqual(sent.id, pending.id);
+  await assert.rejects(f.deliveries.confirm(pending.id, pending.digest), /过期或已执行/);
+  assert.equal((await run()).skipped, 1);
+  assert.equal(f.controls.confirmations, 1);
+});
+
+test("撤回标记不能绕过执行记录，预览期间新增的待投也会阻止自动提交", async (t) => {
+  const f = await setup(t);
+  const draft = await f.deliveries.prepare(f.resume.id, f.job.id);
+  const submit = () => f.deliveries.submitForRun(f.resume.id, f.job.id, () => assert.fail("不能占用岗位"));
+  for (const status of ["submitting", "running", "finished", "paused", "uncertain"] as const) {
+    f.store.put("boss-delivery", { ...draft, status, withdrawnAt: Date.now() });
+    await assert.rejects(submit(), /已有待投或执行记录/);
+  }
+  assert.equal(f.controls.previews, 1);
+  f.store.put("boss-delivery", { ...draft, withdrawnAt: Date.now() });
+  f.controls.onPreview = () => f.store.put("boss-delivery", { ...draft, id: "other-draft" });
+  await assert.rejects(submit(), /已有待投或执行记录/);
+  assert.equal(f.controls.previews, 2);
+  assert.equal(f.controls.confirmations, 0);
 });
 
 test("本轮按多个结果页逐岗判断并投递，跳过历史记录、重复岗位和无依据判断", async (t) => {

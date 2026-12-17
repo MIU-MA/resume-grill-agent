@@ -40,12 +40,13 @@ export function GoalWorkbench({
     min: String(goal?.salary?.min ?? ""), max: String(goal?.salary?.max ?? ""),
   };
   const { salary, error } = readSalaryRange(pay.period, pay.min, pay.max);
-  const candidateRows = goal ? (data.goalCandidates[goal.id] ?? []) : [];
+  const masters = data.resumes.filter((r) => !r.jobId);
+  const source = masters.find((r) => r.id === goal?.resumeId);
+  const candidateRows = goal && source ? (data.goalCandidates[goal.id] ?? []) : [];
   const candidates = candidateRows.map((row) => row.job);
   const visibleSelected = selected.filter((id) =>
     candidates.some((job) => job.id === id),
   );
-  const source = data.resumes.find((r) => r.id === goal?.resumeId);
   const choiceFor = (jobId: string) => {
     const proposal = data.proposals.find(
       (p) => p.jobId === jobId && p.resumeId === goal?.resumeId,
@@ -122,14 +123,13 @@ export function GoalWorkbench({
           >
             <label>
               主简历
-              <select name="resume" required defaultValue={goal?.resumeId}>
-                {data.resumes
-                  .filter((r) => !r.parentId)
-                  .map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
+              <select key={source?.id} name="resume" required defaultValue={goal ? source?.id ?? "" : undefined}>
+                {goal && !source && <option value="" disabled>请重新选择主简历</option>}
+                {masters.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
               </select>
             </label>
             <label>
@@ -179,7 +179,7 @@ export function GoalWorkbench({
                 defaultValue={goal?.sources.join("\n")}
               />
             </details>
-            <button className="primary" disabled={busy || !data.resumes.length || !!error}>
+            <button className="primary" disabled={busy || !masters.length || !!error}>
               保存目标
             </button>
           </form>
@@ -190,11 +190,11 @@ export function GoalWorkbench({
               <strong>{goal.directions.join(" / ")}</strong>
               <br />
               {[goal.cities.join(" / ") || "不限城市", formatSalaryRange(goal.salary)].filter(Boolean).join(" · ")} ·{" "}
-              {data.resumes.find((r) => r.id === goal.resumeId)?.name}
+              {source?.name ?? "原主简历不可用"}
             </p>
             <button
               className="primary"
-              disabled={busy}
+              disabled={busy || !source}
               onClick={() =>
                 void onRun(async () => {
                   await api<SearchRun>("discover", { goalId: goal.id });
@@ -311,7 +311,11 @@ export function GoalWorkbench({
             </article>
           );
         })}
-        {!candidates.length && (
+        {goal && !source ? (
+          <p className="warning">
+            请在 DSH 回收站恢复原主简历后刷新，或在“调整目标或新建”中选择其他主简历并保存。
+          </p>
+        ) : !candidates.length && (
           <div className="empty">
             <h2>{goal ? "暂时没有可核对的岗位" : "先保存求职目标"}</h2>
             <p>

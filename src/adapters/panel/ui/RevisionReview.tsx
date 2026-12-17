@@ -23,7 +23,7 @@ export function RevisionReview({
         <p>在左侧导入简历，选择要投递的岗位。修改建议会按原文逐条显示。</p>
       </div>
     );
-  if (resume.parentId && resume.jobId === job.id && !proposal)
+  if (resume.jobId === job.id && !proposal)
     return (
       <section>
         <span className="eyebrow">岗位专属版本</span>

@@ -409,7 +409,7 @@ test("BOSS 单独启用时只注册对应工具，旧邮件卡和官网命令不
     .find((op) => op.name === "list_workspace")!
     .run({}) as object;
   assert.ok("bossScans" in snapshot);
-  assert.ok(!("formRuns" in snapshot || "batches" in snapshot));
+  assert.ok(!("formRuns" in snapshot || "websiteSubmissions" in snapshot || "batches" in snapshot));
 
   const old = await humanAction(f.workspace, {
     action: "prepare",
@@ -796,6 +796,19 @@ test("DSH 原生工具与人类命令分离，输出核对 metadata；无发信�
   );
   assert.equal(tools.size, 35);
   assert.equal(commands.size, 1);
+  const read = (name: string) => tools.get(`resume_grill_${name}`).execute({}, {
+    signal: new AbortController().signal,
+  });
+  assert.deepEqual(await read("application_history"), []);
+  await humanAction(f.workspace, {
+    action: "record-website-submission", resumeId: f.resume.id, jobId: f.job.id,
+  });
+  const [submission] = workspaceView(f.workspace).websiteSubmissions!;
+  assert.deepEqual((await read("list_workspace")).websiteSubmissions, [submission]);
+  assert.deepEqual(await read("application_history"), [{ ...submission, channel: "website" }]);
+  const disabled = operations(new Workspace(f.store, undefined, undefined, ["mail"]));
+  assert.deepEqual(disabled.find(op => op.name === "application_history")!.run({}), []);
+  assert.ok(!("websiteSubmissions" in (disabled.find(op => op.name === "list_workspace")!.run({}) as object)));
   assert.ok(prompt.text.includes("核对卡"));
   assert.equal(
     [...tools.keys()].some((k) => k.includes("approve") || k.includes("send_")),

@@ -13,7 +13,7 @@ import { readFile, writeFile, mkdir, rm } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { packageRoot } from "../../shared/package-paths.js";
 import { z } from "zod";
-import { Workspace, type Resume } from "../../core/workspace.js";
+import { Workspace } from "../../core/workspace.js";
 import { Tasks, type Goal, type Batch } from "../../core/tasks.js";
 import { ResumeGrillService } from "../../core/resume-grill.js";
 import { withTrace } from "../../shared/telemetry.js";
@@ -117,7 +117,7 @@ export async function startPanel(workspace: Workspace, port = 4319) {
         if (req.method === "GET" && url.pathname === "/api/workspace")
           return json(res, 200, {
             llmEnabled: Boolean(workspace.llm?.enabled()),
-            resumes: workspace.store.list("resume"),
+            resumes: workspace.listResumes(),
             jobs: workspace.store.list("job"),
             applications: workspace.history(),
             proposals: workspace.store.list("proposal"),
@@ -135,7 +135,7 @@ export async function startPanel(workspace: Workspace, port = 4319) {
           });
         const asset = url.pathname.match(/^\/api\/pdf\/([a-f0-9-]+)$/);
         if (req.method === "GET" && asset) {
-          const resume = workspace.store.get<Resume>("resume", asset[1]);
+          const resume = workspace.resume(asset[1]);
           if (!resume.pdf || !resume.pdfHash)
             return json(res, 404, { error: "尚未生成岗位 PDF。" });
           const bytes = await readFile(resume.pdf);

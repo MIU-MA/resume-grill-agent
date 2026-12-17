@@ -2,9 +2,11 @@ import type { Workspace } from "../workspace.js";
 import { operationModule, type OperationModule } from "./module.js";
 import { z } from "zod";
 import { applicationFormContext } from "../application-forms.js";
+import { ApplicationFollowups } from "../application-followups.js";
 import { FormRuns, observedFields, type FormRun } from "../form-runs.js";
 
 export function websiteOperations(workspace: Workspace): OperationModule {
+  const followups = new ApplicationFollowups(workspace);
   return {
     tools: operationModule((tool) => {
       tool(
@@ -54,6 +56,13 @@ export function websiteOperations(workspace: Workspace): OperationModule {
         true,
       );
     }),
-    snapshot: () => ({ formRuns: workspace.store.list<FormRun>("form-run") }),
+    snapshot: () => ({
+      formRuns: workspace.store.list<FormRun>("form-run"),
+      websiteSubmissions: followups.websiteSubmissions(),
+    }),
+    history: () => followups.websiteSubmissions().map((submission) => ({
+      ...submission,
+      channel: "website",
+    })),
   };
 }

@@ -3,9 +3,16 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname, basename } from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { load } from "cheerio";
 import { Store } from "../../src/infrastructure/sqlite-store.js";
 import { Workspace } from "../../src/core/workspace.js";
+import { Tasks } from "../../src/core/tasks.js";
 import { startPanel } from "../../src/adapters/panel/server.js";
+import type { Snapshot } from "../../src/adapters/panel/ui/api.js";
+import { GoalWorkbench } from "../../src/adapters/panel/ui/GoalWorkbench.js";
+import { ResumeLibrary } from "../../src/adapters/panel/ui/ResumeLibrary.js";
 
 test("React 面板 API：来源校验、共享建议、PDF、冻结预览、确认后发送及记录", async (t) => {
   const home = await mkdtemp(join(tmpdir(), "resume-panel-test-"));
@@ -254,6 +261,46 @@ test("React 面板 API：来源校验、共享建议、PDF、冻结预览、确�
   assert.equal(html.status, 200);
   assert.match(await html.text(), /app.js/);
   assert.equal((await fetch(`${origin}/app.js`)).status, 200);
+
+  await t.test("面板按岗位归属区分主简历，回收站不影响旧目标和投递记录", async () => {
+    const copy = workspace.duplicateResume(doc.id);
+    const goal = new Tasks(workspace).saveGoal({ resumeId: doc.id, directions: ["Go"] });
+    const snapshot = async (): Promise<Snapshot> => {
+      const response = await request("workspace");
+      assert.equal(response.status, 200);
+      return response.json();
+    };
+    const workbench = (data: Snapshot) => load(renderToStaticMarkup(createElement(GoalWorkbench, {
+      data, busy: false, onRun: async () => {}, onRefresh: async () => data, onOpen: () => {},
+    })));
+    const active = await snapshot();
+    const options = workbench(active)("select[name=resume] option");
+    assert.deepEqual(options.map((_, el) => el.attribs.value).get().sort(), [doc.id, copy.id].sort());
+    const library = load(renderToStaticMarkup(createElement(ResumeLibrary, {
+      items: active.resumes, selected: "", busy: false, onSelect: () => {}, onImport: () => {},
+    })));
+    const label = (name: string) => library(".item").filter((_, el) =>
+      library(el).find("strong").text() === name).find("small").text();
+    assert.equal(label(copy.name), "主简历");
+    assert.equal(label(version.name), "岗位版本");
+
+    workspace.trashResume(doc.id);
+    workspace.trashResume(version.id);
+    const hidden = await snapshot();
+    assert.deepEqual(hidden.resumes.map(r => r.id), [copy.id]);
+    assert.equal(hidden.goals.find(g => g.id === goal.id)?.resumeId, doc.id);
+    assert.equal(hidden.applications.find(a => a.id === draft.id)?.resumeId, version.id);
+    const page = workbench(hidden);
+    assert.match(page(".warning").text(), /恢复原主简历/);
+    assert.equal(page("select[name=resume] option[selected]").attr("value"), "");
+    assert.equal(page("select[name=resume] option:enabled").attr("value"), copy.id);
+    assert.equal((await request(`pdf/${version.id}`)).status, 400);
+    workspace.restoreResume(doc.id);
+    workspace.restoreResume(version.id);
+    assert.equal(workbench(await snapshot())("select[name=resume]").val(), doc.id);
+    assert.equal((await request(`pdf/${version.id}`)).status, 200);
+    assert.equal(sends, 1);
+  });
 });
 
 test("authenticated panel exposes opt-in, verifies the model and falls back on forced refresh", async t => {

@@ -4,7 +4,7 @@ import { join, extname } from "node:path";
 import { z } from "zod";
 import type { Workspace, Job } from "./workspace.js";
 import { Boss } from "./boss.js";
-import { bossRun, bossUrl, type BossRun } from "../domain/boss.js";
+import { blocksBossDelivery, bossRun, bossUrl, type BossRun } from "../domain/boss.js";
 import { resumeImages } from "../infrastructure/resume-images.js";
 import { BossArchives } from "./boss-archives.js";
 const hash = (v: string | Uint8Array) =>
@@ -245,7 +245,7 @@ export class BossDeliveries {
     const job = this.workspace.store.get<Job>("job", jobId);
     const requireAvailable = () => {
       const deliveries = this.list();
-      if (deliveries.some((d) => d.url === job.sourceUrl))
+      if (deliveries.some((d) => d.url === job.sourceUrl && blocksBossDelivery(d)))
         throw new Error("这个岗位已有待投或执行记录，请先查看现有任务。");
       if (deliveries.some((d) => d.status === "running" || d.status === "submitting") ||
           this.workspace.store.list<{ status: string }>("boss-group").some((g) => g.status === "running"))

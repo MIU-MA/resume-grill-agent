@@ -73,6 +73,10 @@ export function App() {
     setApplication("");
   };
   const showApplication = (item: Application) => {
+    if (!data.resumes.some((r) => r.id === item.resumeId)) {
+      setError("投递记录已保留。关联简历不可用，请在 DSH 回收站恢复后刷新。");
+      return;
+    }
     setResume(item.resumeId);
     setJob(item.jobId ?? "");
     setApplication(item.id);

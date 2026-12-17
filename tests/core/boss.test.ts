@@ -671,6 +671,18 @@ test("一次搜索自动核对匹配 JD 并冻结投递，移出岗位后旧批�
     acknowledged: true,
     confirmation: "投递",
   }), /过期/);
+  const deliveries = new BossDeliveries(f.workspace);
+  const removed = deliveries.get(group.items[1].deliveryId);
+  assert.ok(removed.withdrawnAt);
+  const again = await humanAction(f.workspace, input);
+  assert.equal(again.kind, "boss");
+  const next = again.groups.find((g) => g.id === again.groupFocus)!;
+  assert.equal(next.items.length, 1);
+  const fresh = deliveries.get(next.items[0].deliveryId);
+  assert.equal(fresh.url, removed.url);
+  assert.notEqual(fresh.id, removed.id);
+  assert.ok(!fresh.withdrawnAt);
+  assert.equal(deliveries.list().length, 3);
   assert.equal(f.state.confirmations, undefined);
 });
 test("薪资在详情预算前筛选，详情报价决定能否自动加入待投", async (t) => {

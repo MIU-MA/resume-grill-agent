@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Workspace } from "./workspace.js";
 import { BossDeliveries, type BossDelivery } from "./boss-deliveries.js";
 import { BossArchives } from "./boss-archives.js";
-import { bossBatchLimit } from "../domain/boss.js";
+import { blocksBossDelivery, bossBatchLimit } from "../domain/boss.js";
 
 export type BossGroup = {
   id: string;
@@ -160,7 +160,7 @@ export class BossGroups {
       const standalone = edit.standaloneId ? this.requireStandalone(edit.standaloneId) : undefined;
       const draft = edit.draft;
       if (draft && deliveries.list().some((d) => d.url === draft.url &&
-        (d.status !== "prepared" || (edit.adding && !d.withdrawnAt))))
+        (edit.adding ? blocksBossDelivery(d) : d.status !== "prepared")))
         throw new Error("这个岗位已有待投或执行记录，请先查看现有任务。");
       for (const item of items) {
         archives.requireCurrentDelivery(item.deliveryId);

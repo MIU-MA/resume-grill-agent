@@ -40,7 +40,7 @@ export function ResumeLibrary({
             onClick={() => onSelect(item.id)}
           >
             <strong>{item.name}</strong>
-            <small>{item.parentId ? "岗位版本" : "原始简历"}</small>
+            <small>{item.jobId ? "岗位版本" : item.parentId ? "主简历" : "原始简历"}</small>
           </button>
         ))}
         {items.length === 0 && <p>还没有简历，先导入一份。</p>}

@@ -9,7 +9,7 @@ import { rankMasters, recommendedMaster, type ScreenRow } from "../domain/hr-scr
 import { BossDeliveries } from "./boss-deliveries.js";
 import { goalInput, type Goal } from "./tasks.js";
 import type { Job, Resume, Workspace } from "./workspace.js";
-import type { BossScan } from "../domain/boss.js";
+import { blocksBossDelivery, type BossScan } from "../domain/boss.js";
 import { bossDirectionList } from "../domain/job-search.js";
 import { BossDetailError } from "../domain/boss-inspection.js";
 import { resolveBossReview, reviewEvidence, bossHardExclusion, groundedBossFit, prioritizeBossRows, type BossFitJob } from "../domain/boss-fit.js";
@@ -388,7 +388,7 @@ export class BossAutopilot {
     const norm = (s: string) => s.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
     const sameCompany = (value: string) => goal.skipAppliedCompanies && !!company && norm(value) === norm(company);
     const bossHistory = new BossDeliveries(this.workspace).list();
-    if (bossHistory.some(d => d.url === url)) return "该岗位已有 BOSS 待投或执行记录";
+    if (bossHistory.some(d => d.url === url && blocksBossDelivery(d))) return "该岗位已有 BOSS 待投或执行记录";
     if (bossHistory.some(d => d.status !== "prepared" && sameCompany(d.company))) return "已开启跳过已投公司，该公司已有 BOSS 执行记录";
     const other = this.workspace.store.activeApplicationJobs<Job>();
     if (other.some(j => j.sourceUrl === url)) return "该岗位已有其他渠道的投递记录";

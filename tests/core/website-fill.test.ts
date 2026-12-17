@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { FormRuns, type FormRun } from "../../src/core/form-runs.js";
+import { operations } from "../../src/core/operations.js";
+import { ApplicationFollowups } from "../../src/core/application-followups.js";
 import { ResumeProfiles } from "../../src/core/resume-profiles.js";
 import { WebsiteFill, type WebsiteField } from "../../src/core/website-fill.js";
 import { Workspace } from "../../src/core/workspace.js";
@@ -83,4 +85,18 @@ test("第三方申请页需要核对具体页面、岗位和简历，旧确认�
   assert.match(run.targetDigest ?? "", /^[a-f0-9]{64}$/);
   assert.match(run.issues[0].reason, /手动/);
   await assert.rejects(new FormRuns(workspace).plan(run.id, target, []), /核对第三方/);
+
+  const tools = operations(workspace);
+  const history = () => tools.find(op => op.name === "application_history")!.run({});
+  const snapshot = () => tools.find(op => op.name === "list_workspace")!.run({}) as {
+    formRuns: FormRun[]; websiteSubmissions: unknown[];
+  };
+  assert.equal(snapshot().formRuns[0].id, run.id);
+  assert.deepEqual(snapshot().websiteSubmissions, []);
+  assert.deepEqual(history(), [], "仅填写表单不算已提交");
+  const followups = new ApplicationFollowups(workspace);
+  const recorded = followups.recordWebsiteSubmission(otherJob.id);
+  followups.recordWebsiteSubmission(otherJob.id);
+  assert.deepEqual(snapshot().websiteSubmissions, [recorded]);
+  assert.deepEqual(history(), [{ ...recorded, channel: "website" }]);
 });

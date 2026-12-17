@@ -5,6 +5,9 @@ import { tmpdir } from "node:os";
 import { join, resolve, dirname, basename } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { ApplicationFollowups } from "../../src/core/application-followups.js";
+import { Workspace } from "../../src/core/workspace.js";
+import { Store } from "../../src/infrastructure/sqlite-store.js";
 
 test(
   "真实 stdio MCP：宿主能执行岗位改写到模拟投递并重启查询",
@@ -159,14 +162,22 @@ test(
         "simulated",
       );
       await client!.close();
+      const store = new Store(home);
+      let submission;
+      try {
+        submission = new ApplicationFollowups(new Workspace(store)).recordWebsiteSubmission(job.id);
+      } finally {
+        store.close();
+      }
       await connect();
       const saved = await call("list_workspace", {});
       assert.equal(saved.goals[0].id, goal.id);
       assert.equal(saved.batches[0].id, batch.id);
-      assert.equal(
-        (await call("application_history", {}))[0].status,
-        "simulated",
-      );
+      assert.deepEqual(saved.websiteSubmissions, [submission]);
+      const history = await call("application_history", {});
+      assert.equal(history.find((item: { id: string }) => item.id === revised.id).status, "simulated");
+      assert.deepEqual(history.filter((item: { channel?: string }) => item.channel === "website"),
+        [{ ...submission, channel: "website" }]);
     } finally {
       await client?.close();
       if (

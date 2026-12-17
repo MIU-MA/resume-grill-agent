@@ -3,6 +3,11 @@ import { bossJobFacts } from "./boss-inspection.js";
 
 export const bossBatchLimit = 10;
 
+/** Only a withdrawn, never-executed draft releases its job for a new delivery. */
+export function blocksBossDelivery(delivery: { status: string; withdrawnAt?: number }) {
+  return delivery.status !== "prepared" || !delivery.withdrawnAt;
+}
+
 export const bossBrowserChoice = z.enum(["auto", "ego", "edge", "chrome"]);
 export type BossBrowserChoice = z.infer<typeof bossBrowserChoice>;
 export type BossBrowserBackend = Exclude<BossBrowserChoice, "auto">;

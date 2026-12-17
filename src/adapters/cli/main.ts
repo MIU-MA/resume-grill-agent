@@ -7,6 +7,7 @@ import { createServer } from "../mcp/server.js";
 import { createEnvLlmClient } from "../../infrastructure/llm/client.js";
 import { smtpSender } from "../../infrastructure/smtp.js";
 import { startPanel } from "../panel/server.js";
+import { parsePanelPort } from "./options.js";
 
 const store = new Store(
   resolve(process.env.RESUME_AGENT_HOME ?? ".resume-agent"),
@@ -17,7 +18,7 @@ try {
   if (command === "panel") {
     const panel = await startPanel(
       workspace,
-      Number(process.env.RESUME_PANEL_PORT ?? 4319),
+      parsePanelPort(process.env.RESUME_PANEL_PORT),
     );
     console.log(`本机操作面板：${panel.url}`);
     console.log(`资料库：${store.home}`);
@@ -56,7 +57,7 @@ try {
   } else if (command === "history") {
     console.log(JSON.stringify(workspace.history(), null, 2));
     store.close();
-  } else throw new Error("命令：serve | history | approve <id> <digest>");
+  } else throw new Error("命令：serve | panel | history | approve <id> <digest>");
 } catch (error) {
   console.error(error instanceof Error ? error.message : "执行失败。");
   store.close();

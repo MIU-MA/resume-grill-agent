@@ -4,7 +4,7 @@ import { BossGroups } from "./boss-groups.js";
 import { BossShortlists, type BossShortlistItem } from "./boss-shortlists.js";
 import type { Goal } from "./tasks.js";
 import type { Workspace } from "./workspace.js";
-import { bossBatchLimit, type BossBrowserChoice, type BossScan } from "../domain/boss.js";
+import { blocksBossDelivery, bossBatchLimit, type BossBrowserChoice, type BossScan } from "../domain/boss.js";
 import { bossSearchQuery, type BossRecruitmentFilter } from "../domain/boss-recruitment.js";
 import { extname } from "node:path";
 import { matchSalary, salaryPriority, type SalaryFilter } from "../domain/salary.js";
@@ -76,7 +76,7 @@ export class BossAutoPrepare {
         (b.skillMatches?.length ?? 0) - (a.skillMatches?.length ?? 0));
 
     const deliveries = new BossDeliveries(this.workspace);
-    const seen = new Set(deliveries.list().map((delivery) => delivery.url));
+    const seen = new Set(deliveries.list().filter(blocksBossDelivery).map((delivery) => delivery.url));
     const ids: string[] = [];
     let queuedForReview = 0;
     let skipped = 0;
