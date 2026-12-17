@@ -5,6 +5,8 @@ import { isIP } from "node:net";
 import ipaddr from "ipaddr.js";
 import {
   llmEndpoint,
+  llmPresets,
+  matchingModelPreset,
   sanitizeLlmError,
   type LlmJsonRequest,
   type LlmJsonResponse,
@@ -173,6 +175,24 @@ function ready(config?: ResolvedLlmConfig) {
   return !!config && (!config.requiresApiKey || !!config.apiKey?.trim());
 }
 
+export function completionParameters(endpoint: ResolvedLlmConfig, maxTokens: number, temperature: number) {
+  const preset = matchingModelPreset(endpoint);
+  if (preset?.provider === "openai")
+    return { max_completion_tokens: maxTokens, reasoning_effort: "low" };
+  const sampling = { max_tokens: maxTokens, temperature };
+  if (preset?.provider === "ollama") return { ...sampling, reasoning_effort: "none" };
+  if (preset?.provider === "deepseek") return { ...sampling, thinking: { type: "disabled" } };
+  if (preset?.provider === "dashscope") return { ...sampling, enable_thinking: false };
+  // Saved 0.4.10 presets still need their provider-specific request fields.
+  if (endpoint.baseUrl === llmPresets[endpoint.provider].baseUrl) {
+    if (endpoint.provider === "openai" && endpoint.model === "gpt-5.4-mini")
+      return { max_completion_tokens: maxTokens, reasoning_effort: "none" };
+    if (endpoint.provider === "dashscope" && ["qwen-plus", "qwen-flash"].includes(endpoint.model))
+      return { ...sampling, enable_thinking: false };
+  }
+  return sampling;
+}
+
 type Resolver = () =>
   | ResolvedLlmConfig
   | undefined
@@ -269,8 +289,7 @@ export class OpenAiCompatibleLlmClient implements LlmProvider {
         }
         const payload = JSON.stringify({
           model: endpoint.model,
-          temperature,
-          max_tokens: maxTokens,
+          ...completionParameters(endpoint, maxTokens, temperature),
           messages: repaired
             ? [
                 ...req.messages,
@@ -347,7 +366,8 @@ export class OpenAiCompatibleLlmClient implements LlmProvider {
     try {
       const { json } = await this.completeJson({
         messages: [{ role: "user", content: 'Return only JSON {"ok":true}.' }],
-        maxTokens: 32,
+        // GPT-6.2 counts reasoning and visible output against the same limit.
+        maxTokens: provider === "openai" && model.startsWith("gpt-6.2-") ? 1024 : 32,
         temperature: 0,
       });
       if ((json as { ok?: boolean })?.ok !== true)

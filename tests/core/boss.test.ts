@@ -810,9 +810,10 @@ test("BOSS 将条件待核对的完整 JD 加入待投，明确冲突仍留在�
     ["pending", "Go开发实习生", "开发 Go 服务\n每周至少 4 天\n实习至少 4 个月"],
     ["missing-company", "Go开发实习生", "开发 Go 服务"],
     ["matched", "Go开发实习生", "开发 Go 服务\n面向 2027 届毕业生\n每周至少 4 天\n实习至少 3 个月"],
-    ["missing", "Go开发实习生", "开发 Go 服务\n每周 3–5 天"],
+    ["range", "Go开发实习生", "开发 Go 服务\n每周 3–5 天"],
     ["wrong-role", "Go开发实习生", "招聘文员，负责统计报表。"],
     ["parttime", "兼职 Go开发", "岗位类型：兼职\n开发 Go 服务"],
+    ["missing", "Go开发实习生", "开发 Go 服务\n每周最多 5 天，具体天数另议"],
   ];
   const jobs = cases.map(([id, title]) => ({
     url: `https://www.zhipin.com/job_detail/${id}.html`, title, company: id === "missing-company" ? "" : id,
@@ -828,13 +829,15 @@ test("BOSS 将条件待核对的完整 JD 加入待投，明确冲突仍留在�
   assert.equal(f.state.inspected[0], jobs[2].url);
   assert.equal(f.state.searched, "Go开发实习");
   assert.deepEqual(view.shortlists[0].items.map(({ status }) => status), [
-    "excluded", "needs_review", "needs_review", "excluded", "needs_review", "candidate", "needs_review", "excluded", "excluded",
+    "excluded", "needs_review", "needs_review", "excluded", "needs_review", "candidate", "candidate", "excluded", "excluded", "needs_review",
   ]);
+  assert.equal(view.shortlists[0].items[6].requirements?.find(r => r.label === "每周到岗")?.status, "matched");
+  assert.equal(view.shortlists[0].items[9].requirements?.find(r => r.label === "每周到岗")?.status, "unknown");
   assert.equal(view.shortlists[0].items[5].skillMatches?.[0].resumeQuote, "负责 Go 服务开发。");
   assert.ok(!f.state.inspected.includes(jobs[4].url));
   const group = view.groups.find((batch) => batch.id === view.groupFocus);
   const queued = group?.items.map(({ deliveryId }) => view.deliveries.find(({ id }) => id === deliveryId)?.url);
-  assert.deepEqual(queued, [jobs[5].url, jobs[1].url, jobs[6].url]);
+  assert.deepEqual(queued, [jobs[5].url, jobs[6].url, jobs[1].url, jobs[9].url]);
   assert.match(view.note ?? "", /已加入 2 个条件待核对的岗位/);
   assert.equal(f.state.confirmations, undefined);
 

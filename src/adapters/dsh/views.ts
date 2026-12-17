@@ -11,9 +11,11 @@ import { isBossSource, type BossScan, type BossRun } from "../../domain/boss.js"
 import { BossDeliveries } from "../../core/boss-deliveries.js";
 import { BossGroups } from "../../core/boss-groups.js";
 import { BossArchives } from "../../core/boss-archives.js";
+import { BossAutopilot, bossRunProgress, isBossRunResume } from "../../core/boss-autopilot.js";
 import type { BossShortlist } from "../../core/boss-shortlists.js";
 import { hasCapability } from "../../shared/capabilities.js";
 import { ApplicationFollowups } from "../../core/application-followups.js";
+import { HrScreen } from "../../core/hr-screen.js";
 import { ResumeGrillService } from "../../core/resume-grill.js";
 import { auditResumeRisks } from "../../domain/resume-risk-audit.js";
 import { buildInterviewGrill } from "../../domain/interview-grill.js";
@@ -32,6 +34,19 @@ export type NativeView =
   | ReturnType<typeof goalView>
   | ReturnType<typeof batchView>
   | ReturnType<typeof workspaceView>;
+export function bossProgressView(workspace: Workspace) {
+  const pilot = new BossAutopilot(workspace);
+  const auto = pilot.status();
+  if (!auto) return null;
+  return {
+    id: auto.id, ...(auto.goal.preferences && { preferences: auto.goal.preferences }),
+    status: auto.status, note: auto.note, sent: auto.sent, skipped: auto.skipped, reviewed: auto.reviewed,
+    ...bossRunProgress(auto), awaitingReceipt: !!auto.currentDeliveryId,
+    goal: auto.goal.directions.join("、"), resumeName: auto.resumeName,
+    skipGroups: auto.skipped ? pilot.skipSummary(auto.id) : [],
+    pendingItems: auto.pending ? pilot.pendingItems(auto.id) : [],
+  };
+}
 export function bossView(
   workspace: Workspace,
   options: {
@@ -39,16 +54,21 @@ export function bossView(
     deliveryFocus?: string;
     groupFocus?: string;
     note?: string;
+    screening?: Awaited<ReturnType<HrScreen["compare"]>>;
   } = {},
 ) {
   const boss = new Boss(workspace);
   const browserState = boss.browserState;
   const browserSessionId = boss.browserSessionId;
+  const autopilot = new BossAutopilot(workspace);
+  const automatic = bossProgressView(workspace);
+  const goals = workspace.store.list<Goal>("goal");
+  const defaultGoalId = autopilot.defaultGoalId(goals);
   const scans = workspace.store.list<BossScan>("boss-scan")
     .filter((scan) => !browserSessionId || scan.browserSessionId === browserSessionId)
     .slice(0, 5);
   const shortlists = workspace.store.list<BossShortlist>("boss-shortlist", 5);
-  const groups = new BossGroups(workspace).list();
+  const groups = new BossGroups(workspace).snapshot();
   const deliveries = new BossDeliveries(workspace).list().map(({ previewId, ...d }) => d);
   const focusedItems = groups.find(({ id }) => id === options.groupFocus)?.items ?? [];
   const jobIds = new Set<string>();
@@ -73,7 +93,12 @@ export function bossView(
     v: 1 as const,
     kind: "boss" as const,
     ...options,
-    goals: workspace.store.list<Goal>("goal"),
+    goals,
+    ...(defaultGoalId && { defaultGoalId }),
+    defaultStrategy: autopilot.defaultStrategy(defaultGoalId),
+    screenJobs: new HrScreen(workspace).recent(),
+    llmEnabled: Boolean(workspace.llm?.enabled()),
+    ...(automatic && { automatic }),
     shortlists,
     jobDescriptions,
     groups,
@@ -86,6 +111,7 @@ export function bossView(
       id: r.id,
       name: r.name,
       hasPdf: (r.pdf ?? r.original).toLowerCase().endsWith(".pdf"),
+      canAutoApply: isBossRunResume(r),
       ...(r.jobId ? { jobId: r.jobId } : {}),
     })),
     scans,
@@ -253,6 +279,8 @@ export function batchView(workspace: Workspace, id: string) {
 }
 export function workspaceView(workspace: Workspace, careerRead?: CareerSelection | Job) {
   const followups = new ApplicationFollowups(workspace);
+  const bossHistory = hasCapability(workspace.capabilities, "boss")
+    ? new BossDeliveries(workspace).list().filter(d => d.status !== "prepared") : undefined;
   const savedJobs = workspace.store.list<Job>("job");
   const resumes = workspace.store
     .list<Resume>("resume")
@@ -335,13 +363,7 @@ export function workspaceView(workspace: Workspace, careerRead?: CareerSelection
       : [],
     applicationFollowups: followups.list().filter(({ channel }) => hasCapability(workspace.capabilities, channel)),
     ...(hasCapability(workspace.capabilities, "website") ? { websiteSubmissions: followups.websiteSubmissions() } : {}),
-    ...(hasCapability(workspace.capabilities, "boss")
-      ? {
-          bossDeliveries: new BossDeliveries(workspace)
-            .list()
-            .filter((d) => d.status !== "prepared"),
-        }
-      : {}),
+    ...(bossHistory && {bossDeliveries:bossHistory, bossResponses:followups.bossResponses(bossHistory)}),
   };
 }
 export function viewFor(

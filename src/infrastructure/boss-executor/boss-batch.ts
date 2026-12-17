@@ -22,9 +22,9 @@ export function createBossBatch(
       batch: SimulationBatch;
       context: Context;
       expires: number;
-      started?: Promise<BrowserRun>;
     }
   >();
+  const started = new Map<string, { result: Promise<BrowserRun>; expires: number }>();
   const contexts = new Map<string, Context>();
   let live: ReturnType<typeof createBossDeliveryAdapter> | undefined;
   const claims = join(directory, "contact-claims");
@@ -164,6 +164,8 @@ export function createBossBatch(
         throw new Error("请先补齐岗位公司名称并核对 JD");
       for (const [key, entry] of previews)
         if (entry.expires < Date.now()) previews.delete(key);
+      for (const [key, entry] of started)
+        if (entry.expires < Date.now()) started.delete(key);
       if (previews.size >= 30) throw new Error("待核对批次过多，请稍后重试");
       const id = randomBytes(16).toString("hex"),
         expiresAt = Date.now() + 120000;
@@ -183,10 +185,12 @@ export function createBossBatch(
       confirmed: boolean,
       defaultGreetingAccepted: boolean,
     ) {
-      const value = previews.get(id);
-      if (!value || !confirmed || !defaultGreetingAccepted)
+      if (!confirmed || !defaultGreetingAccepted)
         throw new Error("请先核对整批岗位、内容和图片，并确认官网默认招呼行为");
-      if (value.started) return value.started;
+      const previous = started.get(id);
+      if (previous) return previous.result;
+      const value = previews.get(id);
+      if (!value) throw new Error("请先核对整批岗位、内容和图片，并确认官网默认招呼行为");
       const context = current();
       if (
         value.expires < Date.now() ||
@@ -197,7 +201,7 @@ export function createBossBatch(
       )
         throw new Error("批次核对已过期或浏览器已变化，请重新核对");
       onRunning(true); // Reserve the browser before asynchronous journal reads.
-      value.started = (async () => {
+      const result = (async () => {
         const isBlocked = await blockedContacts();
         if (value.batch.jobs.some((job) => isBlocked(job.url)))
           throw new Error("其中的岗位已被其他批次联系，请重新核对批次");
@@ -211,7 +215,9 @@ export function createBossBatch(
         onRunning(false);
         throw error;
       });
-      return value.started;
+      previews.delete(id);
+      started.set(id, { result, expires: value.expires });
+      return result;
     },
     recent: manager.recent,
     status: manager.status,

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Application, Job, Workspace } from "./workspace.js";
 import type { BossDelivery } from "./boss-deliveries.js";
+import { bossResponseStats } from "../domain/boss-response.js";
 import { requireCompanyWebsite } from "../domain/boss.js";
 import { sourceUrlSchema } from "../infrastructure/careers/contracts.js";
 
@@ -10,6 +11,7 @@ export const followupFields = z.strictObject({
   stage: z.enum(["waiting", "interview", "closed"]),
   dueDate: z.union([z.iso.date(), z.literal("")]),
   note: z.string().trim().max(1000),
+  reply: z.boolean().optional(),
 });
 export type FollowupFields = z.infer<typeof followupFields>;
 export type FollowupChannel = z.infer<typeof followupChannel>;
@@ -58,6 +60,10 @@ export class ApplicationFollowups {
 
   list() {
     return this.workspace.store.list<Followup>("application-followup");
+  }
+
+  bossResponses(deliveries = this.workspace.store.list<BossDelivery>("boss-delivery")) {
+    return bossResponseStats(deliveries, this.list(), this.workspace.store.deliveryStrategies());
   }
 
   save(channel: FollowupChannel, applicationId: string, revision: number, input: FollowupFields) {

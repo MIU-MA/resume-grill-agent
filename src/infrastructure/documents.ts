@@ -67,6 +67,36 @@ function pdfPageText(items: (TextItem | { type: string })[]) {
   return lines.join("\n");
 }
 
+/** Read the actual PDF text layer, deliberately without the importer's OCR fallback. */
+export async function inspectPdfText(bytes: Uint8Array) {
+  const {task} = await openPdf(bytes);
+  try {
+    const pdf = await task.promise;
+    if (pdf.numPages > 30) throw new Error("PDF 页数超出检查范围");
+    const pages: string[] = [], columns: number[] = [], sparse: number[] = [];
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const page = await pdf.getPage(n);
+      const {items} = await page.getTextContent();
+      const text = pdfPageText(items);
+      pages.push(text);
+      if (text.replace(/\s/g, "").length < 12) sparse.push(n);
+      const width = page.getViewport({scale: 1}).width;
+      const left = new Set<number>(), right = new Set<number>();
+      for (const item of items) {
+        if (!("str" in item) || item.str.trim().length < 3) continue;
+        const x = item.transform[4] - page.view[0], y = Math.round(item.transform[5] / 6);
+        if (x < .3 * width && x + item.width < .54 * width) left.add(y);
+        if (x >= .39 * width && x < .72 * width) right.add(y);
+      }
+      if ([...left].filter(y => right.has(y) || right.has(y - 1) || right.has(y + 1)).length >= 3) columns.push(n);
+      page.cleanup();
+    }
+    return {text: pages.join("\n"), columns, sparse, pages: pdf.numPages};
+  } finally {
+    await task.destroy();
+  }
+}
+
 type PdfLibrary = Awaited<ReturnType<typeof openPdf>>["pdfjs"];
 type PdfOperators = { fnArray: number[]; argsArray: any[] };
 function pdfImageRegions({ OPS, Util }: PdfLibrary, { fnArray, argsArray }: PdfOperators, initial: number[], includeMasks = false) {

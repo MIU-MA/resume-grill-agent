@@ -5,7 +5,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
-import { readPdfHeaderPhoto, readResume, renderPdf } from "../../src/infrastructure/documents.js";
+import { inspectPdfText, readPdfHeaderPhoto, readResume, renderPdf } from "../../src/infrastructure/documents.js";
+
+test("ATS 直接检查 PDF 的文字层，标记左右并排内容和没有文字的页面", async () => {
+  const file = await PDFDocument.create();
+  const font = await file.embedFont(StandardFonts.Helvetica);
+  const page = file.addPage([600,800]);
+  for (const y of [730,700,670,640]) {
+    page.drawText("Work sample", {font,x:32,y,size:12});
+    page.drawText("Project experience", {font,x:314,y,size:12});
+  }
+  file.addPage([600,800]);
+  const result = await inspectPdfText(await file.save());
+  assert.equal(result.pages,2);
+  assert.deepEqual(result.columns,[1]);
+  assert.deepEqual(result.sparse,[2]);
+  assert.match(result.text,/Project experience/);
+});
 test("实际渲染的每一个中文、英文字母、数字都存在可见字形", async () => {
   const canvasModule = await import("@napi-rs/canvas");
   Object.assign(globalThis, {

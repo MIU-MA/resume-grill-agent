@@ -26,6 +26,7 @@ export const goalInput = z
     resumeId: z.string(),
     directions: z.array(z.string().trim().min(1).max(80)).min(1).max(8),
     cities: z.array(z.string().trim().min(1).max(40)).max(8).default([]),
+    preferences: z.string().trim().min(1).max(1000).optional(),
     salary: salaryFilter.optional(),
     exclude: z.array(z.string().trim().min(1).max(80)).max(30).default([]),
     sources: z.array(sourceUrlSchema).max(12).default([]),

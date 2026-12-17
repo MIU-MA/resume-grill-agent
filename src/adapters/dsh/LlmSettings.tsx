@@ -3,20 +3,20 @@ import {
   defaultLlmSettings,
   llmCredentialRef,
   llmEndpoint,
+  llmModelPresets,
   llmPresets,
+  matchingModelPreset,
   type LlmSettings as Settings,
 } from "../../shared/llm-settings.js";
-import { selectedSessionId } from "./controls.js";
 declare const __NATIVE_CSS__: string;
 
 const fieldName = (key: string) => "llm" + key[0].toUpperCase() + key.slice(1);
 
-export function LlmSettings({ scope, credentials, useSessions, testLlm }: any) {
+export function LlmSettings({ scope, credentials, sessionId, testLlm, onChanged }: any) {
   const snapshot: any = useSyncExternalStore(
     scope.subscribe.bind(scope),
     scope.getSnapshot.bind(scope),
   );
-  const sessionId = useSessions ? useSessions(selectedSessionId) : undefined;
   const [edit, setEdit] = useState<{ value: Settings; revision: number }>();
   const [secret, setSecret] = useState("");
   const [configured, setConfigured] = useState(false);
@@ -30,8 +30,10 @@ export function LlmSettings({ scope, credentials, useSessions, testLlm }: any) {
       snapshot.value?.[fieldName(key)] ?? fallback,
     ]),
   ) as Settings;
-  const draft = edit?.value ?? saved;
+  const defaults = llmPresets[saved.provider];
+  const draft = edit?.value ?? { ...saved, baseUrl: saved.baseUrl || defaults.baseUrl, model: saved.model || defaults.model };
   const endpoint = llmEndpoint(draft);
+  const preset = matchingModelPreset(endpoint);
   const ref = llmCredentialRef(draft.provider, draft.baseUrl);
 
   useEffect(() => {
@@ -55,9 +57,10 @@ export function LlmSettings({ scope, credentials, useSessions, testLlm }: any) {
     return <p role="status">暂时无法读取模型设置。</p>;
 
   const change = (value: Partial<Settings>) => {
-    if ("baseUrl" in value || "provider" in value) setSecret("");
+    const next = { ...draft, ...value };
+    if (ref !== llmCredentialRef(next.provider, next.baseUrl)) setSecret("");
     setEdit({
-      value: { ...draft, ...value },
+      value: next,
       revision: edit?.revision ?? snapshot.revision,
     });
     setMessage("");
@@ -106,26 +109,27 @@ export function LlmSettings({ scope, credentials, useSessions, testLlm }: any) {
             );
             if (ok === false) return "其他窗口已修改设置，请重新打开并核对。";
             setEdit(undefined);
+            onChanged?.();
             return "已保存模型设置。";
           });
         }}
       >
         <fieldset disabled={busy || !snapshot.writable}>
           <label>
-            模型服务{" "}
+            模型预设{" "}
             <select
-              value={draft.provider}
-              onChange={(e) =>
-                change({
-                  provider: e.target.value as Settings["provider"],
-                  baseUrl: "",
-                  model: "",
-                })
-              }
+              value={preset?.model ?? ""}
+              onChange={(e) => {
+                const choice = llmModelPresets.find(item => item.model === e.target.value);
+                change(choice
+                  ? { provider: choice.provider, baseUrl: llmPresets[choice.provider].baseUrl, model: choice.model }
+                  : { provider: "custom", baseUrl: draft.baseUrl, model: draft.model });
+              }}
             >
-              {Object.keys(llmPresets).map((p) => (
-                <option key={p}>{p}</option>
+              {llmModelPresets.map(item => (
+                <option key={item.model} value={item.model}>{item.label}</option>
               ))}
+              <option value="">自定义模型</option>
             </select>
           </label>
           <label>
@@ -166,10 +170,12 @@ export function LlmSettings({ scope, credentials, useSessions, testLlm }: any) {
           </label>
           <p className="rg-note">
             {endpoint?.requiresApiKey === false
-              ? "本机回环模型无需 API Key。"
+              ? "连接本机模型可以留空 API Key。"
               : configured
                 ? "此模型地址的 API Key 已保存（由 DSH 凭据服务管理）。"
                 : "此模型地址还没有保存 API Key。"}
+            {preset?.provider === "dashscope" && "请使用阿里云百炼北京地域的按量付费 API Key。"}
+            {preset?.provider === "ollama" && <>首次使用时，请在本机运行 <code>ollama pull {preset.model}</code> 下载模型。</>}
           </p>
           <label>
             <input
@@ -185,7 +191,7 @@ export function LlmSettings({ scope, credentials, useSessions, testLlm }: any) {
               checked={draft.enabled}
               onChange={(e) => change({ enabled: e.target.checked })}
             />
-            启用 LLM 辅助简历分析
+            启用模型辅助简历分析和岗位判断
           </label>
           <p className="rg-note">
             启用后，分析会将简历和岗位内容发送至所选服务。公网服务可能按用量收费。
@@ -208,6 +214,7 @@ export function LlmSettings({ scope, credentials, useSessions, testLlm }: any) {
                 if (!(await credentials.unset(ref)).ok) throw new Error();
                 setConfigured(false);
                 setSecret("");
+                onChanged?.();
                 return "已移除 API Key。";
               })
             }

@@ -12,6 +12,8 @@ import {
 } from "../../domain/boss-recruitment.js";
 import type { BossShortlistItem } from "../../core/boss-shortlists.js";
 import { BossDeliveryPanel } from "./BossDeliveryPanel.js";
+import { BossAutopilotPanel } from "./BossAutopilotPanel.js";
+import { liveBossRun } from "../../domain/boss-strategy.js";
 import type { ReadResumeImage } from "./controls.js";
 import { JobList, JobListRow } from "./JobList.js";
 import { WorkbenchHeading } from "./WorkbenchHeading.js";
@@ -71,17 +73,20 @@ export function BossWorkbench({
   busy,
   run,
   readResumeImage,
+  workbench = true,
 }: {
   view: Extract<NativeView, { kind: "boss" }>;
   busy: boolean;
   run: (input: any) => Promise<unknown>;
   readResumeImage?: ReadResumeImage;
+  workbench?: boolean;
 }) {
   const [query, setQuery] = useWorkbenchPreference<string>("boss-query", "");
   const [recruitment, setRecruitment] = useWorkbenchPreference<BossRecruitmentFilter>("boss-recruitment", "all");
   const [browserChoice, setBrowserChoice] = useWorkbenchPreference<BossBrowserChoice>("boss-browser", "auto");
   const [selectedResume, setResume] = useWorkbenchPreference<string>("boss-resume", "");
   const [archivedOnly, setArchivedOnly] = useWorkbenchPreference<boolean>("boss-archived", false);
+  const activeAuto = liveBossRun(view.automatic?.status);
   const resumes = view.resumes.filter((resume) => !resume.jobId);
   const suggestedResume = view.directionNeededFor ?? view.scans[0]?.resumeId;
   const resumeId =
@@ -165,7 +170,7 @@ export function BossWorkbench({
         浏览器
         <select
           value={browserChoice}
-          disabled={busy}
+          disabled={busy || activeAuto}
           onChange={(event) => setBrowserChoice(event.target.value as BossBrowserChoice)}
         >
           {browserOptions.map(([value, label]) => (
@@ -174,7 +179,7 @@ export function BossWorkbench({
         </select>
       </label>
       {(!view.connected || switchingBrowser) && (
-        <button disabled={busy} onClick={() => void run({
+        <button type="button" disabled={busy || activeAuto} onClick={() => void run({
           action: "boss-connect",
           backend: browserChoice,
           ...focus,
@@ -210,6 +215,11 @@ export function BossWorkbench({
       <WorkbenchHeading icon="boss" title="BOSS 投递" />
       <div className="rg-boss-start">
       {browserControls()}
+      <BossAutopilotPanel view={view} busy={busy} run={run} workbench={workbench}
+        browserReady={view.connected && !switchingBrowser} />
+      </div>
+      <section className="rg-boss-start" aria-label="手工准备与核对">
+      <h4>手工准备与核对</h4>
       {resumes.length === 1 && <p>简历：{resumes[0].name}</p>}
       {resumes.length > 1 && (
         <label>
@@ -234,7 +244,7 @@ export function BossWorkbench({
       {hasResume && (
         <form onSubmit={(event) => {
           event.preventDefault();
-          if (busy || salaryError || (needsDirection && !keyword)) return;
+          if (busy || activeAuto || salaryError || (needsDirection && !keyword)) return;
           resumeSearch(keyword || (scan?.blocked ? previousKeyword : undefined), readCurrent);
         }}>
           <label>岗位关键词
@@ -256,13 +266,13 @@ export function BossWorkbench({
           </label>
           <SalaryRangeFields period={period} min={min} max={max} onPeriodChange={setPeriod}
             onMinChange={monthly ? setMonthMin : setDayMin} onMaxChange={monthly ? setMonthMax : setDayMax} disabled={busy} />
-          <button className="rg-primary" disabled={busy || !!salaryError || (needsDirection && !keyword)}>
+          <button className={workbench ? undefined : "rg-primary"} disabled={busy || activeAuto || !!salaryError || (needsDirection && !keyword)}>
             {busy ? "正在处理…" : resumeAction}
           </button>
         </form>
       )}
       {view.connected && !switchingBrowser && (
-        <button disabled={busy} onClick={() => void run({
+        <button disabled={busy || activeAuto} onClick={() => void run({
           action: "boss-read",
           ...(hasResume ? { resumeId } : {}),
         })}>读取浏览器当前列表</button>
@@ -270,7 +280,7 @@ export function BossWorkbench({
       {hasResume && !needsDirection && !scan && (
         <p className="rg-note">优先核对所选类型，从当前页最多读取 {bossBatchLimit} 份 JD。</p>
       )}
-      </div>
+      </section>
       {view.note && <p role="status">{view.note}</p>}
       {scan && !switchingBrowser && (
         <section className="rg-boss-results" aria-label="搜索结果">

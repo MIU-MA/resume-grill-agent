@@ -14,6 +14,7 @@ export function SearchGoals({ data, resumeId, busy, open }: {
   const [direction, setDirection] = useWorkbenchPreference<string>("goal-direction", "");
   const [city, setCity] = useWorkbenchPreference<string>("goal-city", "");
   const [excluded, setExcluded] = useWorkbenchPreference<string>("goal-excluded", "");
+  const [preferences, setPreferences] = useWorkbenchPreference<string>("goal-preferences", "");
   const [period, setPeriod] = useWorkbenchPreference<"month" | "day">("goal-salary-period", "month");
   const [min, setMin] = useWorkbenchPreference<string>("goal-salary-min", "");
   const [max, setMax] = useWorkbenchPreference<string>("goal-salary-max", "");
@@ -30,6 +31,7 @@ export function SearchGoals({ data, resumeId, busy, open }: {
             resumeId,
             directions: [direction.trim()],
             cities: city.trim() ? [city.trim()] : [],
+            ...(preferences.trim() && { preferences: preferences.trim() }),
             ...(salary && { salary }),
             exclude: excluded.split(/[,，]/).map((item) => item.trim()).filter(Boolean),
           },
@@ -39,9 +41,13 @@ export function SearchGoals({ data, resumeId, busy, open }: {
           <input required maxLength={80} disabled={busy} value={direction}
             onChange={(event) => setDirection(event.target.value)} />
         </label>
-        <label>城市（选填）
+        <label>限定城市（选填）
           <input maxLength={40} disabled={busy} value={city}
             onChange={(event) => setCity(event.target.value)} />
+        </label>
+        <label>可放宽的求职偏好（选填）
+          <input maxLength={1000} disabled={busy} value={preferences} placeholder="例如上海优先，也考虑异地远程"
+            onChange={(event) => setPreferences(event.target.value)} />
         </label>
         <label>排除关键词（选填）
           <input disabled={busy} value={excluded} placeholder="多个关键词用逗号隔开"
@@ -55,7 +61,7 @@ export function SearchGoals({ data, resumeId, busy, open }: {
       {data.goals.length > 0 && (
         <JobList>{data.goals.map((goal) => (
           <JobListRow key={goal.id} title={goal.directions.join(" / ")}
-            meta={[goal.cities.join(" / "), formatSalaryRange(goal.salary), data.resumes.find((resume) => resume.id === goal.resumeId)?.name].filter(Boolean).join(" · ")}
+            meta={[goal.cities.join(" / "), formatSalaryRange(goal.salary), goal.preferences, data.resumes.find((resume) => resume.id === goal.resumeId)?.name].filter(Boolean).join(" · ")}
             action={<button disabled={busy} onClick={() => void open({ action: "goal", goalId: goal.id })}>打开目标</button>}
           />
         ))}</JobList>

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { pastInternship } from "./internship.js";
 import { parseResumeStructure } from "./resume-structure.js";
 import type { BossJobFacts } from "./boss-inspection.js";
 import { matchesJobTitle } from "./job-search.js";
@@ -155,13 +156,17 @@ const chineseNumbers: Record<string, number> = { 一: 1, 二: 2, 两: 2, 三: 3,
 const number = (text: string) => chineseNumbers[text] ?? Number(text);
 const years = /(\d+(?:\.\d+)?|[一二两三四五六七八九十])\s*(?:[-–—~至到]\s*\d+\s*)?年/;
 const workExperience = /(?:工作|从业|开发|岗位|行业)(?:年限|经验)|(?:^|\s)经验(?:要求)?\s*[:：]/;
-const weekDays = /每周\s*(?:可|至少|不少于|能|到岗|出勤|实习|工作|\s)*([1-7一二两三四五六七])\s*天/;
+const weekDays = /每周\s*(?:可以|可|至少|最少|不少于|不低于|能|到岗|出勤|实习|时间|保证|工作|≥|>=|：|:|\s)*([1-7一二两三四五六七])\s*(?:[-–—~至到]\s*[1-7一二两三四五六七]\s*)?(?:个?完整工作日|个?工作日|天)/;
 const duration = /(\d+|[一二两三四五六七八九十])\s*(?:[-–—~至到]\s*\d+\s*)?个?月|半年/;
 
 function findResumeValue(lines: string[], pattern: RegExp, convert: (match: RegExpMatchArray) => number) {
   for (const quote of lines) {
     const match = normalize(quote).match(pattern);
-    if (match) return { value: convert(match), quote };
+    if (match) {
+      const suffix = match.input!.slice(match.index! + match[0].length);
+      const lowerBound = /至少|不少于|不低于/.test(match[0]) || /^\s*(?:及?以上|起步|\+)/.test(suffix);
+      return { value: convert(match), quote, lowerBound };
+    }
   }
 }
 
@@ -199,19 +204,26 @@ export function checkBossRequirements(
   );
   const timeline = !explicitExperience ? workTimelineEvidence(sections) : undefined;
   const experience = explicitExperience ?? timeline;
-  const daysAvailable = findResumeValue(resumeLines, /(?:可|保证|能够|计划)(?:每周|到岗[：:\s]*每周)\s*(?:到岗|出勤|实习|\s)*([1-7一二两三四五六七])\s*天/, (match) => number(match[1]));
-  const monthsAvailable = findResumeValue(resumeLines, /(?:可|能够|计划|保证)实习\s*(?:(\d+|[一二两三四五六七八九十])\s*个?月|半年)/, (match) => match[1] ? number(match[1]) : 6);
+  const availability = resumeLines.filter(line => !pastInternship.test(line) && !/不可|无法|不能|未确定|不保证/.test(line));
+  const daysAvailable = findResumeValue(availability,
+    /(?:(?:可|保证|能够|计划)(?:每周|到岗[：:\s]*每周)|每周(?:可以|可|能|保证)|^每周(?:到岗|出勤|实习))\s*(?:到岗|出勤|实习|至少|不少于|不低于|\s)*([1-7一二两三四五六七])\s*(?:天|个?工作日)/, match => number(match[1]));
+  const monthsAvailable = findResumeValue(availability,
+    /(?:(?:可|能够|计划|保证)(?:连续)?实习|实习(?:周期|时长)[：:\s]*)\s*(?:至少|不少于|不低于)?\s*(?:(\d+|[一二两三四五六七八九十])\s*个?月(?!份|底|初|中|\s*\d+日)|半年)/, match => match[1] ? number(match[1]) : 6);
   const results: BossRequirement[] = [];
-  const minimum = (label: string, quote: string, required: number, known?: { value: number; quote: string }, canExclude = true, source?: BossRequirement["source"]) => {
-    const status = !known ? "unknown" : known.value >= required ? "matched" : canExclude ? "mismatch" : "unknown";
+  const minimum = (label: string, quote: string, required: number, known?: { value: number; quote: string; lowerBound?: boolean }, canExclude = true, source?: BossRequirement["source"]) => {
+    const status = !known ? "unknown" : known.value >= required ? "matched" : canExclude && !known.lowerBound ? "mismatch" : "unknown";
     results.push({ label, quote, status, source, ...(known ? { resumeQuote: known.quote } : {}),
       ...(timeline && known === timeline ? { resumeBasis: `按不重叠的工作时间合计 ${timeline.months} 个月` } : {}) });
   };
   const checkCohort = (quote: string, values: number[], range: boolean, source?: BossRequirement["source"]) => {
-    const matched = graduation && (range
-      ? graduation.value >= values[0] && graduation.value <= values[1]
-      : values.includes(graduation.value));
-    results.push({ label: "毕业届别", quote, source, status: matched ? "matched" : graduation && !inferredGraduation ? "mismatch" : "unknown",
+    const bound = values.length === 1 && normalize(quote).match(/届\s*(?:以及|及|或|及其)\s*(?:以|之)(后|前)/);
+    const ambiguous = !bound && /届\s*(?:以|之)[前后]|届\s*(?:及|或)?以[上下]/.test(quote);
+    const matches = (year: number) => {
+      if (bound) return bound[1] === "后" ? year >= values[0] : year <= values[0];
+      return range ? year >= values[0] && year <= values[1] : values.includes(year);
+    };
+    const status = !graduation || ambiguous ? "unknown" : matches(graduation.value) ? "matched" : inferredGraduation ? "unknown" : "mismatch";
+    results.push({ label: "毕业届别", quote, source, status,
       ...(graduation ? { resumeQuote: graduation.quote } : {}),
       ...(inferredGraduation ? { resumeBasis: `按教育经历结束时间推定为 ${inferredGraduation.value} 届` } : {}) });
   };
@@ -223,7 +235,7 @@ export function checkBossRequirements(
       const text = normalize(part);
       if (preferences.test(text) || unrestricted.test(text)) continue;
       const cohorts = text.match(cohortList);
-      if (cohorts && /面向|限|招聘|毕业生|应届|^\s*(?:20)?\d{2}/.test(text) &&
+      if (cohorts && /面向|限|招聘|毕业生|应届|届\s*(?:以及|及|或|及其)\s*(?:以|之)[前后]|^\s*(?:20)?\d{2}/.test(text) &&
           !/接受|可投/.test(text)) {
         const values = [...cohorts[1].matchAll(new RegExp(cohort, "g"))].map(([value]) => asYear(value));
         const range = values.length === 2 && /[-–—~至到]/.test(cohorts[1]);
@@ -244,10 +256,11 @@ export function checkBossRequirements(
           results.push({ label: "工作经验", quote: part, status: "unknown" });
       }
       const days = kind === "internship" && text.match(weekDays);
-      if (days) minimum("每周到岗", part, number(days[1]), daysAvailable);
+      if (days && !/以内|最多|不超过|或者|或每周/.test(text)) minimum("每周到岗", part, number(days[1]), daysAvailable);
       else if (kind === "internship" && /每周.*[\d一二三四五六七].*天/.test(text))
         results.push({ label: "每周到岗", quote: part, status: "unknown" });
-      const months = kind === "internship" && /实习|^(?:至少|不少于|连续)/.test(text) && text.match(duration);
+      const months = kind === "internship" && /实习|^(?:至少|不少于|连续|持续)/.test(text) && !/实习经验|实习经历|实习背景/.test(text) &&
+        !/\d月(?:份|前|后|底|初|中|可|能|到岗|入职|开始|\d+日)|\d{4}年\s*\d+月/.test(text) && text.match(duration);
       if (months && !/试用期|到岗时间|开始日期/.test(text)) {
         if (/以内|以下|不超过|最多|或/.test(text))
           results.push({ label: "实习时长", quote: part, status: "unknown" });
@@ -302,8 +315,20 @@ export function checkBossRequirements(
   return results;
 }
 
-const technology = /\b(?:go|golang|java|javascript|typescript|python|rust|swift|kotlin|react|vue(?:\.js)?|angular|svelte|next\.js|node\.js|sql|mysql|postgresql|sqlite|redis|docker|kubernetes|k8s|git|linux|nginx|restful|grpc|html|css|spring(?:\s+boot)?|flask|django|fastapi|graphql|mongodb|elasticsearch|kafka|pytorch|tensorflow|llm|rag|spark|hadoop|excel|figma|selenium|playwright)\b|c\+\+|c#|数据分析|统计建模|自动化测试|性能优化|需求分析|用户研究|跨境电商/gi;
-const skillKey = (text: string) => normalize(text).toLowerCase().replace(/^(?:golang|vue\.js)$/, (term) => term === "golang" ? "go" : "vue");
+const technology = /\b(?:go|golang|java|javascript|typescript|ts|js|python|rust|swift|kotlin|react(?:\.js)?(?:\s*(?:1[6-9]|20))?|vue(?:\.js)?(?:\s*[23])?|angular|svelte|next\.js|node\.?js|sql|mysql|postgresql|sqlite|redis|docker|kubernetes|k8s|git|linux|nginx|restful|grpc|html5?|css3?|spring(?:\s+boot)?|flask|django|fastapi|graphql|mongodb|elasticsearch|kafka|pytorch|tensorflow|llm|rag|spark|hadoop|excel|figma|selenium|playwright|sse|webpack|vite|websocket|langchain|langgraph|agent|mcp|embedding|rerank|transformers?|redux|pinia|vuex|ant\s*design|antd|element\s*plus|mui|echarts|antv|three\.js|vitest|jest|cypress|tool\s+(?:use|calling)|function\s+calling|workflow|prompt(?:\s+engineering)?|cursor|codex|claude\s+code)\b|c\+\+|c#|大语言模型|大模型|智能体|工具调用|函数调用|向量检索|检索增强生成|提示词|流式渲染|工作流编排|组件化|状态管理|数据可视化|数据分析|统计建模|自动化测试|性能优化|性能调优|需求分析|用户研究|跨境电商/gi;
+const aliases: Record<string, string> = {
+  golang: "go", nodejs: "node.js", ts: "typescript", js: "javascript", 大模型: "llm", 大语言模型:"llm",
+  智能体: "agent", "antdesign":"antd", "toolcalling":"工具调用", "tooluse":"工具调用", "functioncalling":"函数调用",
+  "性能调优":"性能优化", "检索增强生成":"rag", "prompt":"提示词", "promptengineering":"提示词", "workflow":"工作流编排",
+};
+const skillKey = (text: string) => {
+  const key = normalize(text).toLowerCase().replace(/\s+/g,"").replace(/^(vue|react)\.js/, "$1");
+  return aliases[key] ?? key;
+};
+export const skillFamily = (key: string) => key.replace(/^(react|vue|html|css)\d+$/, "$1");
+export function skillTerms(text: string) {
+  return (normalize(text).match(technology) ?? []).map(label => ({ key: skillKey(label), label }));
+}
 export function bossSkillEvidence(jd: string, resume: string) {
   const requirements = new Map<string, string>();
   for (const quote of clauses(jd)) {
@@ -317,7 +342,7 @@ export function bossSkillEvidence(jd: string, resume: string) {
     if (/暂无|未掌握|未接触|尚未|没有相关/.test(resumeQuote)) continue;
     for (const term of normalize(resumeQuote).match(technology) ?? []) {
       const key = skillKey(term);
-      const quote = requirements.get(key);
+      const quote = requirements.get(key) ?? requirements.get(skillFamily(key));
       if (quote && !matches.has(key)) matches.set(key, { skill: term, quote, resumeQuote });
     }
   }

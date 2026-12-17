@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { BossInspection } from "../../domain/boss-inspection.js";
 
 // Serialized into the selected job page. Read DOM only; never click, type or read chat messages.
@@ -100,7 +101,7 @@ export function readBossDetailDocument() {
 
 export async function inspectBossDetail(
   page: { evaluate: <T>(fn: () => T) => Promise<Awaited<T>> },
-  expected: { url: string; title: string; company: string },
+  expected: { url: string; title: string; company: string; jdHash?: string },
 ): Promise<BossInspection> {
   const raw = await page.evaluate(readBossDetailDocument);
   const normalize = (text: string) =>
@@ -124,6 +125,9 @@ export async function inspectBossDetail(
     blockers.push("没有读到完整岗位描述。");
   if (raw.truncated)
     blockers.push("岗位描述超过读取长度，未作为完整 JD 使用。");
+  if (expected.jdHash && matched && raw.description && !raw.truncated &&
+      createHash("sha256").update(raw.description).digest("hex") !== expected.jdHash)
+    blockers.push("官网岗位描述与本次冻结的 JD 不一致，已停止联系。");
   return {
     ...raw,
     kind: raw.kind as BossInspection["kind"],

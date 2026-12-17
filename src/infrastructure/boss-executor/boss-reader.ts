@@ -23,6 +23,34 @@ type ProtocolMessage = {
 };
 const bossHost = (host: string) =>
   host === "zhipin.com" || host.endsWith(".zhipin.com");
+const searchFilters = new Set(["salary", "experience", "degree", "scale", "stage", "industry", "position", "jobType", "district", "business", "subwayLine", "subwayStation"]);
+function validSearchFilter(key: string, value: string) {
+  return searchFilters.has(key) && /^\d{1,12}(?:,\d{1,12}){0,19}$/.test(value);
+}
+
+export function firstPageSearchUrl(current: URL, query: string, preserveFilters: boolean) {
+  const jobs = new URL("https://www.zhipin.com/web/geek/jobs");
+  const onJobs = current.origin === jobs.origin && current.pathname === jobs.pathname;
+  jobs.searchParams.set("query", query);
+  const city = current.origin === jobs.origin ? current.searchParams.get("city") : null;
+  jobs.searchParams.set("city", city && /^\d{9}$/.test(city) ? city : "100010000");
+  if (onJobs && preserveFilters) {
+    for (const [key, value] of current.searchParams) {
+      if (validSearchFilter(key, value)) jobs.searchParams.set(key, value);
+      else if (searchFilters.has(key) && value)
+        throw new Error("当前 BOSS 搜索页的筛选值无法识别，请重新选择筛选条件后再启动。");
+    }
+  }
+  return jobs;
+}
+
+export function allowedBossSearch(url: URL) {
+  return url.origin === "https://www.zhipin.com" && !url.username && !url.password && !url.hash &&
+    url.pathname === "/web/geek/jobs" && (!url.search ||
+      (!!url.searchParams.get("query") && [...url.searchParams].every(([key, value]) =>
+        url.searchParams.getAll(key).length === 1 &&
+        (key === "query" || (key === "city" && /^\d{9}$/.test(value)) || validSearchFilter(key, value)))));
+}
 const readMethods = new Set([
   "Target.getTargets",
   "Target.createTarget",
@@ -174,14 +202,7 @@ export class BossBrowserReader extends EventEmitter {
         !(
           (url.pathname === "/web/geek/chat" && !url.search) ||
           (/^\/job_detail\/[^/]+\.html$/.test(url.pathname) && !url.search) ||
-          (url.pathname === "/web/geek/jobs" &&
-            (!url.search ||
-              ([...url.searchParams.keys()].every(
-                (key) => key === "query" || key === "city",
-              ) &&
-                !!url.searchParams.get("query") &&
-                (!url.searchParams.has("city") ||
-                  /^\d{9}$/.test(url.searchParams.get("city")!)))))
+          allowedBossSearch(url)
         )
       )
         return Promise.reject(new Error("只允许打开官网岗位、搜索或已有会话"));
@@ -530,22 +551,13 @@ class BossReadPage extends EventEmitter {
       this.sessionId,
     );
   }
-  async searchJobs(query: string) {
+  async searchJobs(query: string, fromFirstPage = false) {
     await this.attach();
-    const url = new URL("https://www.zhipin.com/web/geek/jobs");
-    url.searchParams.set("query", query);
     const current = new URL(this.url());
-    const city = current.searchParams.get("city");
-    if (
-      current.origin === url.origin &&
-      current.pathname === url.pathname &&
-      current.searchParams.get("query") === query
-    )
-      return;
-    url.searchParams.set(
-      "city",
-      city && /^\d{9}$/.test(city) ? city : "100010000",
-    );
+    const url = firstPageSearchUrl(current, query, fromFirstPage);
+    const onJobs = current.origin === url.origin && current.pathname === url.pathname;
+    if (!fromFirstPage && onJobs && current.searchParams.get("query") === query) return;
+    const priorDocument = fromFirstPage ? await this.evaluate(() => performance.timeOrigin) : undefined;
     const navigation = await this.browser.command(
       "Page.navigate",
       { url: url.href },
@@ -553,6 +565,15 @@ class BossReadPage extends EventEmitter {
     );
     if (navigation.errorText)
       throw new Error("BOSS 搜索页未能打开，请检查浏览器网络。");
+    if (priorDocument !== undefined) {
+      const deadline = Date.now() + 8000;
+      while (Date.now() < deadline) {
+        const stamp = await this.evaluate(() => performance.timeOrigin).catch(() => undefined);
+        if (stamp !== undefined && stamp !== priorDocument) return;
+        await new Promise(resolve => setTimeout(resolve, 150));
+      }
+      throw new Error("无法核实本轮搜索已回到第一页，请检查浏览器。");
+    }
   }
   event(message: ProtocolMessage) {
     const data = message.params;

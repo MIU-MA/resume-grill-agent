@@ -73,32 +73,23 @@ export class BossGroups {
     this.workspace.store.put("boss-group", g);
     return g;
   }
+  private observed(group: BossGroup): BossGroup {
+    if (group.status !== "running" || workers.has(key(this.workspace, group.id)) || ownerStillAlive(group)) return group;
+    const paused: BossGroup = { ...group, status: "paused", error: "宿主曾退出，已停止后续任务；读取当前回执，不自动恢复发送。" };
+    clearOwnership(paused);
+    return paused;
+  }
+  snapshot() {
+    return this.workspace.store.list<BossGroup>("boss-group").map(group => this.observed(group));
+  }
   list() {
-    return this.workspace.store.list<BossGroup>("boss-group").map((g) => {
-      if (
-        g.status === "running" &&
-        !workers.has(key(this.workspace, g.id)) &&
-        !ownerStillAlive(g)
-      ) {
-        return this.workspace.store.transaction(() => {
-          const current = this.workspace.store.get<BossGroup>(
-            "boss-group",
-            g.id,
-          );
-          if (
-            current.status !== "running" ||
-            workers.has(key(this.workspace, current.id)) ||
-            ownerStillAlive(current)
-          )
-            return current;
-          current.status = "paused";
-          current.error =
-            "宿主曾退出，已停止后续任务；读取当前回执，不自动恢复发送。";
-          clearOwnership(current);
-          return this.save(current);
-        });
-      }
-      return g;
+    return this.workspace.store.list<BossGroup>("boss-group").map(group => {
+      if (this.observed(group) === group) return group;
+      return this.workspace.store.transaction(() => {
+        const current = this.workspace.store.get<BossGroup>("boss-group", group.id);
+        const observed = this.observed(current);
+        return observed === current ? current : this.save(observed);
+      });
     });
   }
   get(id: string) {
@@ -291,8 +282,9 @@ export class BossGroups {
     }
     const g = this.workspace.store.transaction(() => {
       const current = requireCurrent();
-      if (this.list().some((o) => o.status === "running"))
-        throw new Error("已有批次执行中，或本批已确认。");
+      if (this.list().some((o) => o.status === "running") ||
+          deliveries.list().some((d) => d.status === "submitting" || d.status === "running"))
+        throw new Error("已有 BOSS 投递执行中，或本批已确认。");
       for (const item of current.items) {
         archives.requireCurrentDelivery(item.deliveryId);
         const d = deliveries.get(item.deliveryId);

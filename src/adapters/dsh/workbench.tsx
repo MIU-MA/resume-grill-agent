@@ -16,7 +16,7 @@ import { SearchGoals } from "./SearchGoals.js";
 import { viewReference } from "./card-model.js";
 import { onWorkspaceChanged, notifyWorkspaceChanged } from "./updates.js";
 import { capabilities, capabilityLabels, hasCapability } from "../../shared/capabilities.js";
-import { rememberPage, rememberedPage, useWorkbenchPreference, WorkbenchSession } from "./workbench-state.js";
+import { rememberPage, rememberedPage, useWorkbenchPreference, WorkbenchModelSettings, WorkbenchSession } from "./workbench-state.js";
 declare const __NATIVE_CSS__: string;
 declare const __RESUME_GRILL_VERSION__: string;
 type Snapshot = Extract<NativeView, { kind: "workspace" }>;
@@ -37,7 +37,9 @@ function workbenchTabs(data?: Snapshot): Array<[PixelIconName, string]> {
 function Workbench(props: any) {
   return (
     <WorkbenchSession.Provider value={props.sessionId}>
-      <WorkbenchContent key={props.sessionId} {...props} />
+      <WorkbenchModelSettings.Provider value={props.renderModelSettings}>
+        <WorkbenchContent key={props.sessionId} {...props} />
+      </WorkbenchModelSettings.Provider>
     </WorkbenchSession.Provider>
   );
 }
@@ -47,6 +49,7 @@ function WorkbenchContent({
   ask,
   openFile,
   readResumeImage,
+  readBossProgress,
   Review,
   uploadResume,
   mailSettings,
@@ -205,11 +208,13 @@ function WorkbenchContent({
             key={`${detailKey}:${JSON.stringify(viewReference(detail))}`}
             initial={detail}
             initialIsCurrent
+            workbench
+            readBossProgress={readBossProgress}
             act={async (input: any) => {
               const previous = JSON.stringify(rememberedPage(sessionId, tab));
               const view: NativeView | null = await act(input);
               if (view?.kind === "resume") setResume(view.resume.id);
-              if (input.action !== "restore") {
+              if (input.action !== "restore" && input.action !== "boss-autopilot-progress") {
                 if (view && view.kind !== "workspace" &&
                     previous === JSON.stringify(rememberedPage(sessionId, tab)))
                   rememberPage(sessionId, tab, viewReference(view));
@@ -432,6 +437,11 @@ function SessionMailSettings({ useSessions, ...props }: any) {
   return <MailSettings {...props} sessionId={sessionId} />;
 }
 
+function SessionLlmSettings({ useSessions, ...props }: any) {
+  const sessionId = useSessions?.(selectedSessionId);
+  return <LlmSettings {...props} sessionId={sessionId} />;
+}
+
 function WorkbenchPage({ useSessions, bind, lastSession, retain, enter }: any) {
   const selected = useSessions(selectedSessionId);
   const id = selected ?? lastSession();
@@ -487,6 +497,12 @@ export function registerWorkbench(ctx: any, Review: any) {
     }),
   );
   const scope = ctx.configForms.get("resume-grill");
+  const llmSettings = {
+    scope,
+    credentials: ctx.remote.credentials,
+    testLlm: (sessionId: string) =>
+      nativeControls(ctx, sessionId, "workbench").act({ action: "test-llm" }),
+  };
   const mailSettings = {
     scope,
     credentials: ctx.remote.credentials,
@@ -500,6 +516,8 @@ export function registerWorkbench(ctx: any, Review: any) {
     sessionId,
     Review,
     mailSettings,
+    renderModelSettings: (onChanged: () => void) =>
+      <LlmSettings {...llmSettings} sessionId={sessionId} onChanged={onChanged} />,
     uploadResume: async (file: File) => {
       if (
         !/\.(pdf|docx|txt|md)$/i.test(file.name) ||
@@ -576,9 +594,8 @@ export function registerWorkbench(ctx: any, Review: any) {
   ctx.slots.inject("settings.section", () =>
     ctx.slots.register({
       name: "settings.section", id: "resume-grill-llm", order: 46, label: () => llmSettingsName,
-      inject: () => ({ scope, credentials: ctx.remote.credentials, testLlm: (sessionId: string) =>
-        nativeControls(ctx, sessionId, "workbench").act({ action: "test-llm" }) }),
-    }, LlmSettings),
+      inject: () => llmSettings,
+    }, SessionLlmSettings),
   );
   ctx.effect(() =>
     ctx.sidebarRightTabs.register({

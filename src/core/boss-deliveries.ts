@@ -29,6 +29,7 @@ export type BossDelivery = {
   previewId?: string;
   expiresAt?: number;
   remoteId: string;
+  receiptUpdatedAt?: number;
   error?: string;
   withdrawnAt?: number;
   reviewReasons?: string[];
@@ -39,7 +40,7 @@ const previewSchema = z.object({
   expiresAt: z.number(),
   greetingMode: z.literal("platform"),
   jobs: z
-    .array(z.object({ url: bossUrl, title: z.string(), company: z.string() }))
+    .array(z.object({ url: bossUrl, title: z.string(), company: z.string(), jdHash: z.string().optional() }))
     .length(1),
   images: z
     .array(
@@ -72,6 +73,8 @@ export class BossDeliveries {
       job = this.workspace.store.get<Job>("job", d.jobId);
     if (
       job.sourceUrl !== d.url ||
+      job.role !== d.role ||
+      job.company !== d.company ||
       hash(job.jd) !== d.jdHash ||
       (resume.pdf ?? resume.original) !== d.pdfPath ||
       hash(await readFile(d.pdfPath)) !== d.pdfHash
@@ -179,11 +182,7 @@ export class BossDeliveries {
     };
     return { delivery: d, existing: false };
   }
-  async preview(d: BossDelivery) {
-    const archives = new BossArchives(this.workspace);
-    archives.requireCurrentDelivery(d.id);
-    if (d.status !== "prepared" || d.withdrawnAt)
-      throw new Error("已执行或结果不明的任务不能重新准备。");
+  private async previewTicket(d: BossDelivery, verifyLiveJd = false) {
     await this.check(d);
     const images = await Promise.all(
       d.images.map(async (i) => ({
@@ -201,6 +200,7 @@ export class BossDeliveries {
             url: d.url,
             title: d.role,
             company: d.company,
+            ...(verifyLiveJd && { jdHash: d.jdHash }),
             greeting: "使用账号默认招呼；不追加自定义文字。",
           },
         ],
@@ -212,12 +212,21 @@ export class BossDeliveries {
       p.jobs[0].url !== d.url ||
       p.jobs[0].company !== d.company ||
       p.jobs[0].title !== d.role ||
+      (verifyLiveJd && p.jobs[0].jdHash !== d.jdHash) ||
       p.skipped.length ||
       JSON.stringify(p.images.map((i) => i.sha256)) !==
         JSON.stringify(d.images.map((i) => i.sha256)) ||
       p.expiresAt <= Date.now()
     )
       throw new Error("执行器预览与当前岗位附件不一致，不能确认。");
+    return p;
+  }
+  async preview(d: BossDelivery) {
+    const archives = new BossArchives(this.workspace);
+    archives.requireCurrentDelivery(d.id);
+    if (d.status !== "prepared" || d.withdrawnAt)
+      throw new Error("已执行或结果不明的任务不能重新准备。");
+    const p = await this.previewTicket(d);
     return this.workspace.store.transaction(() => {
       archives.requireCurrentDelivery(d.id);
       const current = this.get(d.id);
@@ -229,7 +238,38 @@ export class BossDeliveries {
       return this.save(d);
     });
   }
-  /** Called only by the user command channel, never an MCP/model operation. */
+
+  /** The caller checks the live user-started run and records its exact choice
+   * in the same synchronous transaction that reserves this delivery. */
+  async submitForRun(resumeId: string, jobId: string, reserve: (delivery: Readonly<BossDelivery>) => void) {
+    const job = this.workspace.store.get<Job>("job", jobId);
+    const requireAvailable = () => {
+      const deliveries = this.list();
+      if (deliveries.some((d) => d.url === job.sourceUrl))
+        throw new Error("这个岗位已有待投或执行记录，请先查看现有任务。");
+      if (deliveries.some((d) => d.status === "running" || d.status === "submitting") ||
+          this.workspace.store.list<{ status: string }>("boss-group").some((g) => g.status === "running"))
+        throw new Error("已有 BOSS 投递执行中，请先查看回执。");
+    };
+    requireAvailable();
+    const delivery = await this.withDraft(resumeId, jobId, async (draft) => {
+      const ticket = await this.previewTicket(draft, true);
+      await this.check(draft);
+      return this.workspace.store.transaction(() => {
+        requireAvailable();
+        if (ticket.expiresAt <= Date.now())
+          throw new Error("执行器预览已过期。");
+        draft.previewId = ticket.id;
+        draft.expiresAt = ticket.expiresAt;
+        reserve(draft);
+        draft.status = "submitting";
+        return this.save(draft);
+      });
+    });
+    return this.submit(delivery);
+  }
+
+  /** Confirms a manually reviewed preview on the user command channel. */
   async confirm(id: string, digest: string) {
     const archives = new BossArchives(this.workspace);
     archives.requireCurrentDelivery(id);
@@ -246,16 +286,26 @@ export class BossDeliveries {
     // Atomic reservation prevents double clicks, multiple windows and other instances.
     this.workspace.store.transaction(() => {
       archives.requireCurrentDelivery(id);
+      const current = this.get(id);
+      const deliveries = this.list();
       if (
-        this.get(id).status !== "prepared" || this.get(id).withdrawnAt ||
-        this.list().some(
+        current.status !== "prepared" || current.withdrawnAt ||
+        deliveries.some(
           (o) => o.id !== id && o.url === d.url && o.status !== "prepared",
         )
       )
         throw new Error("此岗位已有执行记录，不重复联系。");
+      if (current.updatedAt !== d.updatedAt || current.previewId !== d.previewId ||
+          (current.expiresAt ?? 0) <= Date.now())
+        throw new Error("核对期间预览已变化或过期，请重新核对。");
+      if (deliveries.some((o) => o.status === "submitting" || o.status === "running"))
+        throw new Error("已有 BOSS 投递执行中，请先查看回执。");
       d.status = "submitting";
       this.save(d);
     });
+    return this.submit(d);
+  }
+  private async submit(d: BossDelivery) {
     try {
       const result = bossRun.parse(
         await new Boss(this.workspace)
@@ -266,14 +316,19 @@ export class BossDeliveries {
             defaultGreetingAccepted: true,
           }),
       );
-      this.apply(d, result);
-      return d;
+      return this.apply(d, result);
     } catch {
-      d.status = "uncertain";
-      d.error = "执行请求结果不明确，请读取回执并检查官网；不会自动重发。";
-      this.save(d);
-      return d;
+      return this.markUncertain(d.id, "执行请求结果不明确，请读取回执并检查官网；不会自动重发。");
     }
+  }
+  private markUncertain(id: string, error: string) {
+    return this.workspace.store.transaction(() => {
+      const current = this.get(id);
+      if (current.status === "finished") return current;
+      current.status = "uncertain";
+      current.error = error;
+      return this.save(current);
+    });
   }
   private apply(d: BossDelivery, run: BossRun) {
     if (d.status === "finished" && run.state !== "finished")
@@ -294,7 +349,8 @@ export class BossDeliveries {
       !(
         task.state === "verified" &&
         verified &&
-        task.steps.filter((s) => s.kind === "contact").length === 1 &&
+        task.steps.length === 2 + d.images.length &&
+        task.steps.filter((s) => s.kind === "contact" && s.value === d.url).length === 1 &&
         task.steps.filter(
           (s) => s.kind === "greeting" && s.source === "platform",
         ).length === 1 &&
@@ -303,33 +359,34 @@ export class BossDeliveries {
       )
     )
       throw new Error("缺少匹配的招呼或图片回执，不能记为完成。");
-    d.status =
-      task.state === "uncertain"
-        ? "uncertain"
-        : run.state === "finished"
-          ? "finished"
-          : run.state === "running"
-            ? "running"
-            : "paused";
-    delete d.error;
-    this.save(d);
-    this.workspace.store.put("boss-run", run);
+    return this.workspace.store.transaction(() => {
+      const current = this.get(d.id);
+      if (current.status === "finished" || (current.receiptUpdatedAt ?? 0) > run.updatedAt)
+        return current;
+      current.status =
+        task.state === "uncertain" || task.steps.some((step) => step.state === "uncertain")
+          ? "uncertain"
+          : run.state === "finished"
+            ? "finished"
+            : run.state === "running" && task.state !== "failed"
+              ? "running"
+              : "paused";
+      current.receiptUpdatedAt = run.updatedAt;
+      delete current.error;
+      this.workspace.store.put("boss-run", run);
+      return this.save(current);
+    });
   }
   async refresh(id: string) {
     const d = this.get(id);
     if (d.status === "prepared") return d;
     try {
       const run = await new Boss(this.workspace).refresh(d.remoteId);
-      this.apply(d, run);
+      return this.apply(d, run);
     } catch (error) {
-      if (d.status !== "finished") {
-        d.status = "uncertain";
-        d.error = "未获得可靠回执，请在官网核对，不重复投递。";
-        this.save(d);
-      }
+      this.markUncertain(id, "未获得可靠回执，请在官网核对，不重复投递。");
       throw error;
     }
-    return d;
   }
   async pause(id: string) {
     const d = this.get(id);

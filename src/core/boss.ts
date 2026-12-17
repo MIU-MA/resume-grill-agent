@@ -141,9 +141,9 @@ export class Boss {
     if (this.needsBrowserConnection(backend)) await this.browserConnect(backend);
     return { scan: await this.search(bossSearchQuery(keyword, recruitment), resumeId) };
   }
-  async search(query: string, resumeId?: string) {
+  async search(query: string, resumeId?: string, fromFirstPage = false) {
     const keyword = z.string().trim().min(1).max(120).parse(query);
-    const response = await this.gateway().request("/search", { query: keyword });
+    const response = await this.gateway().request("/search", { query: keyword, ...(fromFirstPage && {fromFirstPage}) });
     if (
       response == null ||
       (typeof response === "object" && !("jobs" in response))
@@ -158,6 +158,30 @@ export class Boss {
       resumeId,
       requestedQuery,
     );
+  }
+  async nextPage(scanId: string): Promise<{ scan?: BossScan; end?: boolean; note?: string }> {
+    const previous = this.workspace.store.get<BossScan>("boss-scan", scanId);
+    if (!this.connected || !previous.readId || previous.blocked ||
+        (previous.browserSessionId && previous.browserSessionId !== this.browserSessionId))
+      return { note: previous.blocked ?? "BOSS 浏览器或列表已变化，请重新核对搜索结果。" };
+    const result = z.discriminatedUnion("status", [
+      z.object({ status: z.literal("page"), page: readResult }),
+      z.object({ status: z.enum(["end", "unsupported", "stale", "stalled"]) }),
+    ]).parse(await this.gateway().request("/jobs/next", { readId: previous.readId }));
+    if (result.status === "end") return { end: true };
+    if (result.status === "page") {
+      const scan = this.saveScan(result.page, previous.resumeId, previous.requestedQuery ?? previous.query);
+      if (!scan.blocked && (!scan.jobs.length || scan.readId === previous.readId ||
+          scan.jobs.every((job) => previous.jobs.some((old) => old.url === job.url))))
+        return { note: "翻页后没有核对到新的岗位，已停止读取。" };
+      return { scan };
+    }
+    const messages = {
+      stale: "BOSS 搜索页面或筛选条件已变化，已停止翻页。",
+      unsupported: "当前页面或执行器没有可识别的翻页入口，已停止读取。",
+      stalled: "翻页后没有读到新的岗位，已停止读取。",
+    };
+    return { note: messages[result.status] };
   }
   private saveScan(
     data: z.infer<typeof readResult>,

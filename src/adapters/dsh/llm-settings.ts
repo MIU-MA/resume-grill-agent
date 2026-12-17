@@ -1,9 +1,9 @@
 import Schema from "@deepseek-ai/schemastery";
-import { defaultLlmSettings, llmCredentialRef, llmEndpoint, type LlmSettings } from "../../shared/llm-settings.js";
+import { defaultLlmSettings, llmCredentialRef, llmEndpoint, llmProviderKinds, type LlmSettings } from "../../shared/llm-settings.js";
 import { llmEnvironmentConfig, OpenAiCompatibleLlmClient } from "../../infrastructure/llm/client.js";
 
 const schema = Schema.object({
-  enabled: Schema.boolean().default(false), provider: Schema.union(["deepseek", "openai", "ollama", "custom"]).default("deepseek"),
+  enabled: Schema.boolean().default(false), provider: Schema.union(llmProviderKinds).default("deepseek"),
   baseUrl: Schema.string().default(""), model: Schema.string().default(""),
   redactPii: Schema.boolean().default(true), timeoutMs: Schema.number().default(20000),
 });

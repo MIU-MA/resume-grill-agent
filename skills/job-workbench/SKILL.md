@@ -18,6 +18,8 @@ description: 用本地 MCP 记住求职目标、读取官网岗位、按 JD 修�
 
 官网填写已支持已确认资料的匹配、填写计划和回读核对，需要宿主实际启用浏览器工具；停在最终提交前，不代勾声明。不能把生成计划说成已经填写。
 
-BOSS 需要用户在工作台接入网页项目的本机执行器，连接码不进入聊天。boss_status 检查后按要求 boss_search、boss_read_jobs，boss_shortlist 使用同一求职目标有界读取完整 JD；也可逐个 boss_read_detail。只覆盖当前页，工作地不明确时保留待核对，不编造分数。之后复用 review_context 与逐条修改核对，用户选定主简历或该岗位版本后 boss_prepare_delivery 冻结真实图片。多份用 boss_prepare_group 整理整批核对卡；工具不能确认、批准或发送。实际联系只由用户在卡片核对全部岗位与图片后确认，授权不覆盖未来岗位。不要通过 shell、网络或 /resume-grill 命令绕过确认。boss_group_status、boss_delivery_status 可读进度与回执，暂停工具只停止后续步骤；不明确的结果先检查，不能新建批次重发。
+BOSS 自动投递由用户在原生工作台点「让 Agent 自动投递」，或由 DSH 接收用户明确的投递指令启动。用户可在指令中给出本轮方向，如“用现有简历帮我投上海的前端岗位”；“帮我去 BOSS 投简历”则沿用默认目标。用户已经给出的单次方向不需要先保存成长期目标。两个入口共用本轮任务与进度。用 boss_autopilot_status 查询进度和逐岗理由，用 boss_pause_autopilot 响应用户的停止请求。不要自行调用搜索干扰进行中的任务，也不要从模型、shell、其他浏览器或命令工具代替用户发启动口令。求职软偏好按原话存入 preferences，限定城市和排除项只记录用户的明确限制。
+
+BOSS 手动准备走原有流程。用 boss_search、boss_read_jobs 取得当前页，用 boss_shortlist 或 boss_read_detail 核对完整 JD，复用 review_context 提供修改建议；选定简历后 boss_prepare_delivery 冻结真实图片，boss_prepare_group 整理批次。手工批次只能由用户卡片确认，授权只覆盖展示的岗位。用 boss_group_status、boss_delivery_status 查进度与回执。结果不明先核实，避免重发。
 
 尚无定时后台任务、收信同步与已读追踪。不要承诺已提供这些功能。原 PDF 转图保留原图面；新生成岗位 PDF 的布局及照片限制仍然适用。

@@ -44,7 +44,7 @@ export class BossGateway {
   }
   async request(path: string, input?: unknown): Promise<any> {
     if (
-      !/^\/(?:status|connect|search|jobs|inspect-job|boss-batches|boss-batch\/(?:preview|confirm|[a-f0-9-]{36}(?:\/stop)?))$/.test(
+      !/^\/(?:status|connect|search|jobs(?:\/next)?|inspect-job|boss-batches|boss-batch\/(?:preview|confirm|[a-f0-9-]{36}(?:\/stop)?))$/.test(
         path,
       )
     )
@@ -101,6 +101,8 @@ export class BossGateway {
         session ? "session" : [408, 500, 502, 503, 504].includes(response.status) ? "transient" : "job",
       );
     }
+    if (path === "/jobs/next" && [404, 405, 501].includes(response.status))
+      return { status: "unsupported" };
     if (!response.ok)
       throw new Error(
         response.status === 401

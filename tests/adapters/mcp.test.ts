@@ -42,7 +42,9 @@ test(
     try {
       await connect();
       const tools = await client!.listTools();
-      assert.equal(tools.tools.length, 32);
+      assert.equal(tools.tools.length, 35);
+      assert.deepEqual(tools.tools.filter(tool => tool.name.includes("autopilot")).map(tool => tool.name).sort(),
+        ["boss_autopilot_status", "boss_pause_autopilot"]);
       assert.equal(
         tools.tools.find((tool) => tool.name === "read_recruiting_site")
           ?.annotations?.openWorldHint,
@@ -69,6 +71,10 @@ test(
         sourceUrl: "https://example.com/job",
         recipient: "hr@example.com",
       });
+      const screen = await call("hr_screen", {jobId:job.id});
+      assert.equal(screen.recommended, resume.id);
+      assert.equal(screen.rows.find((row: {label:string}) => row.label === "Go").state, "met");
+      assert.ok(!JSON.stringify(screen).includes(home));
       const context = await call("review_context", {
         resumeId: resume.id,
         jobId: job.id,
@@ -201,7 +207,7 @@ test("review_context uses the opt-in provider without changing the MCP tool surf
   const [left, right] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(left), client.connect(right)]);
   const { tools } = await client.listTools();
-  assert.equal(tools.length, 32);
+  assert.equal(tools.length, 35);
   assert.ok(!tools.some(t => t.name.includes("approve")));
   const resume = await ws.createResume("fixture.txt", "测试经历");
   const job = ws.addJob({ company: "测试", role: "数据工程", jd: "分析测试数据", sourceUrl: "https://example.org/job" });

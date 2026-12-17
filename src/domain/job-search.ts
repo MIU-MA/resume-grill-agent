@@ -1,3 +1,5 @@
+export const cityNamePrefix = /^(?:北京|上海|广州|深圳|杭州|南京|苏州|无锡|宁波|东莞|佛山|珠海|厦门|福州|泉州|天津|重庆|成都|武汉|西安|长沙|青岛|济南|郑州|合肥|南昌|南宁|昆明|贵阳|太原|沈阳|大连|长春|哈尔滨|石家庄|兰州|西宁|银川|乌鲁木齐|呼和浩特|海口|拉萨|香港|澳门|北海)/u;
+
 const normalize = (value: string) =>
   value
     .normalize("NFKC")
@@ -248,6 +250,40 @@ export function searchKeywords(keywords: string[]) {
   const terms = keywords.map((term) => term.trim()).filter(Boolean);
   for (const term of [...terms]) terms.push(...(aliasGroup(term) ?? []));
   return [...new Map(terms.map((term) => [normalize(term), term])).values()];
+}
+
+/** Additional search terms are suggestions only. The user selects them before starting a run. */
+export function bossDirectionOptions(term: string) {
+  const group = titleAliasGroup(term);
+  const suffix = term.match(/暑期实习|日常实习|寒假实习|实习|校招|社招/)?.[0] ??
+    (/\bintern(?:ship)?\b/i.test(term) ? "实习" : "");
+  let same: string[] = [], related: string[] = [];
+  if (group && isFrontendGroup(group)) {
+    same = ["前端","Web前端","H5开发"];
+    related = ["小程序开发","全栈开发","AI应用开发"];
+  } else if (group && isBackendGroup(group)) {
+    same = ["后端开发","服务端开发"];
+    related = ["全栈开发","AI应用开发"];
+  } else if (group?.includes("AI应用") || /智能体|Agent开发|大模型应用/i.test(term)) {
+    same = ["AI应用开发","大模型应用开发","智能体开发"];
+    related = ["全栈开发","前端开发","后端开发"];
+  } else if (group?.includes("全栈")) {
+    same = ["全栈开发","全端开发"];
+    related = ["前端开发","后端开发","AI应用开发"];
+  } else if (group) {
+    same = group.filter(alias=>/[\p{Script=Han}]/u.test(alias)).slice(0,3);
+  }
+  const expand = (names:string[]) => names.map(name=>name+suffix).filter(name=>normalize(name)!==normalize(term));
+  return {same:expand(same),related:expand(related)};
+}
+
+export function sameBossDirection(a: string, b: string) {
+  return normalize(a) === normalize(b);
+}
+
+export function bossDirectionList(...terms:string[]) {
+  const names = terms.map(t=>t.trim()).filter(Boolean);
+  return names.filter((term,i)=>names.findIndex(t=>sameBossDirection(t,term))===i);
 }
 
 /** Keep different requested occupations ahead of extra aliases for one occupation. */

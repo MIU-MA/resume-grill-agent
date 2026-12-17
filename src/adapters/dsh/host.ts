@@ -8,7 +8,7 @@ import { nativeLlm } from "./llm-settings.js";
 import { nativeMail } from "./mail-settings.js";
 import { activeCapabilities, NativeConfig } from "./config.js";
 import { importStagedResume } from "./resume-upload.js";
-import { reviewView, workspaceView } from "./views.js";
+import { bossProgressView, reviewView, workspaceView } from "./views.js";
 import { operations } from "../../core/operations.js";
 import {
   humanAction,
@@ -23,6 +23,7 @@ import { hasCapability } from "../../shared/capabilities.js";
 import { promptSectionsFor } from "../../shared/prompts.js";
 import { sanitizeAuditArgs, withTrace } from "../../shared/telemetry.js";
 import { Boss } from "../../core/boss.js";
+import { BossConversation, bossChatIntent, type BossChatContext } from "./boss-conversation.js";
 import { BossExecutor } from "../../infrastructure/boss-executor/index.js";
 import { requireCompanyWebsite } from "../../domain/boss.js";
 import { WebsiteFill } from "../../core/website-fill.js";
@@ -31,6 +32,7 @@ import { WebsiteBrowser } from "../../infrastructure/website-browser.js";
 export const name = "resume-grill";
 export const Config = NativeConfig;
 export const inject = [
+  "agents",
   "tools",
   "commands",
   "systemPrompt",
@@ -39,12 +41,12 @@ export const inject = [
   "attachments",
   "fileUploads",
 ];
-type Context = {
+type Context = Pick<BossChatContext, "agents" | "on"> & {
   tools: {
     register: (value: any) => () => void;
     resolve?: (context: any) => Promise<any>;
   };
-  commands: { register: (value: any) => () => void };
+  commands: BossChatContext["commands"] & { register: (value: any) => () => void };
   systemPrompt: { section: (value: any) => () => void };
   effect: (fn: () => () => void) => unknown;
 };
@@ -88,7 +90,11 @@ export function mount(
   websiteFill?: WebsiteFill,
   verifyLlm?: () => Promise<unknown>,
   refreshLlm?: () => Promise<void>,
+  conversation?: BossConversation,
 ) {
+  const bossChat = hasCapability(workspace.capabilities, "boss")
+    ? conversation ?? new BossConversation(workspace) : undefined;
+  if (bossChat) ctx.effect(() => bossChat.listen(ctx));
   for (const operation of operations(workspace))
     ctx.effect(() =>
       ctx.tools.register({
@@ -144,16 +150,32 @@ export function mount(
     ctx.commands.register({
       name: "resume-grill",
       description: "求职资料、简历核对与投递确认",
-      input: { hint: "由求职卡片填写操作参数" },
+      input: { hint: bossChat ? "用现有简历帮我投上海的前端岗位 / 查看BOSS投递进度 / 停止BOSS投递" : "由求职卡片填写操作参数" },
       handler: async ({ rawInput, agent, signal }: any) =>
         withTrace("dsh-human", async () => {
         try {
           signal.throwIfAborted();
+          const intent = bossChatIntent(rawInput);
+          if (intent) {
+            requireCapability(workspace, "boss");
+            if (!bossChat || !ctx.agents || ctx.agents.currentInitiator() || !ctx.agents.roots().includes(agent))
+              throw new Error("请在 DSH 主会话中输入 BOSS 指令。");
+            return { kind: "success", text: await bossChat.command(intent, signal, agent) };
+          }
           const {
             cardId,
             surface: _surface,
             ...input
           } = rawInput.trim() ? JSON.parse(rawInput) : { action: "workspace" };
+          if (input.action === "boss-autopilot-tick") {
+            requireCapability(workspace, "boss");
+            return { kind: "success", text: JSON.stringify(bossProgressView(workspace)) };
+          }
+          if (input.action === "boss-autopilot-start" || input.action === "boss-autopilot-default" || input.action === "boss-autopilot-resume") {
+            if (!bossChat || !ctx.agents || ctx.agents.currentInitiator() || !ctx.agents.roots().includes(agent) ||
+              cardId !== undefined || _surface !== "workbench")
+              throw new Error("请在主会话的 BOSS 工作台操作自动投递。");
+          }
           if (input.action === "website-fill") {
             requireCapability(workspace, "website");
             const request = websiteFillAction.safeParse(input);
@@ -293,7 +315,11 @@ export async function apply(ctx: Context, config: any) {
         ),
     ),
   );
-  ctx.effect(() => () => store.close());
+  let bossChat: BossConversation | undefined;
+  ctx.effect(() => () => {
+    if (bossChat) return bossChat.shutdown().finally(() => store.close());
+    store.close();
+  });
   const mail = active.includes("mail")
     ? await nativeMail(ctx, config)
     : undefined;
@@ -302,6 +328,7 @@ export async function apply(ctx: Context, config: any) {
   const llm = await nativeLlm(ctx, config);
   const workspace = new Workspace(store, mail?.send, mail?.enabled, active, llm.provider);
   if (hasCapability(active, "boss")) {
+    bossChat = new BossConversation(workspace);
     const executor = new BossExecutor(join(store.home, "boss-executor"));
     new Boss(workspace).useExecutor(executor);
     ctx.effect(() => () => {
@@ -315,6 +342,6 @@ export async function apply(ctx: Context, config: any) {
   mount(ctx, workspace, mail?.verify, mail?.refresh,
     (agent, receiptId) => importStagedResume(ctx, workspace, agent, receiptId),
     website && new WebsiteFill(workspace, (jobId, url) => website.open(jobId, url)),
-    llm.verify, llm.refresh,
+    llm.verify, llm.refresh, bossChat,
   );
 }

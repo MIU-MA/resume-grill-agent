@@ -6,12 +6,34 @@ import { BossDeliveries } from "../../core/boss-deliveries.js";
 import { BossGroups } from "../../core/boss-groups.js";
 import { BossShortlists } from "../../core/boss-shortlists.js";
 import { BossAutoPrepare } from "../../core/boss-auto-prepare.js";
+import { BossAutopilot, bossRunTarget } from "../../core/boss-autopilot.js";
 import { salaryFilter } from "../../domain/salary.js";
 import { BossArchives, bossTaskKinds } from "../../core/boss-archives.js";
-import { bossBatchLimit, bossBrowserChoice } from "../../domain/boss.js";
+import { bossBatchLimit, bossBrowserChoice, bossUrl } from "../../domain/boss.js";
 import { bossRecruitmentFilter } from "../../domain/boss-recruitment.js";
+import { bossMatchStrategy, liveBossRun } from "../../domain/boss-strategy.js";
+import { HrScreen, screenSample, screenEdit, comparisonIds } from "../../core/hr-screen.js";
+import { internshipInput } from "../../domain/internship.js";
+
+const runChoice = {
+  target: bossRunTarget,
+  strategy: bossMatchStrategy.optional(),
+  expectedDefaultGoalId: z.uuid().nullable().optional(),
+};
 
 export const bossActionSchema = z.discriminatedUnion("action", [
+  z.strictObject({action:z.literal("boss-screen"), sample:screenSample, resumeId:z.uuid().optional(),
+    rewrite:z.boolean().optional(), compareJobIds:comparisonIds.optional()}),
+  z.strictObject({action:z.literal("boss-screen-detail"), scanId:z.uuid(), url:bossUrl}),
+  z.strictObject({action:z.literal("boss-screen-save"), sample:screenSample, resumeId:z.uuid(),
+    fingerprint:z.string().length(64), name:z.string().trim().min(1).max(150), accepted:z.array(screenEdit).max(8),
+    availability:internshipInput.optional(), compareJobIds:comparisonIds.optional()}),
+  z.strictObject({ action: z.literal("boss-autopilot-start"), ...runChoice }),
+  z.strictObject({ action: z.literal("boss-autopilot-default"), ...runChoice }),
+  z.strictObject({ action: z.literal("boss-autopilot-progress") }),
+  z.strictObject({ action: z.literal("boss-autopilot-pause"), runId: z.uuid() }),
+  z.strictObject({ action: z.literal("boss-autopilot-resume"), runId: z.uuid() }),
+  z.strictObject({ action: z.literal("boss-autopilot-stop"), runId: z.uuid() }),
   z.strictObject({
     action: z.literal("boss-queue-add"), scanId: z.string().min(1), url: z.string().min(1),
     resumeId: z.string().min(1), groupId: z.uuid().optional(),
@@ -163,8 +185,48 @@ export async function bossAction(
   input: z.infer<typeof bossActionSchema>,
   saveVersion: (input: unknown) => Promise<NativeView>,
 ): Promise<NativeView> {
+  if (input.action === "boss-autopilot-progress") return bossView(workspace);
   const boss = new Boss(workspace);
   const groups = new BossGroups(workspace);
+  if (input.action === "boss-screen" || input.action === "boss-screen-detail" || input.action === "boss-screen-save") {
+    if (liveBossRun(new BossAutopilot(workspace).status()?.status)) throw new Error("请先结束本轮，再为下一轮选择简历。");
+    const service = new HrScreen(workspace);
+    if (input.action === "boss-screen-save") {
+      const version = await service.save(input.sample, input.resumeId, input.fingerprint, input.accepted, input.name, input.availability);
+      try {
+        const screening = await service.compare(input.sample, version.id, {bossOnly:true,compareJobIds:input.compareJobIds});
+        return bossView(workspace, {screening:{...screening, notice:"已保存新主简历并重新初筛。核对后可选作本轮简历。"}});
+      } catch {
+        return bossView(workspace,{note:"已另存「" + version.name + "」。重新初筛时样本或文件不可用，请重新选择。"});
+      }
+    }
+    if (input.action === "boss-screen-detail") {
+      const job = await boss.detail(input.scanId,input.url);
+      return bossView(workspace, {screening:await service.compare({jobId:job.id},undefined,{bossOnly:true})});
+    }
+    return bossView(workspace, {screening:await service.compare(input.sample,input.resumeId,
+      {bossOnly:true,rewrite:input.rewrite,compareJobIds:input.compareJobIds})});
+  }
+  if (input.action === "boss-autopilot-start" || input.action === "boss-autopilot-default") {
+    const autopilot = new BossAutopilot(workspace);
+    if (typeof input.target === "object" && input.expectedDefaultGoalId !== undefined &&
+      input.expectedDefaultGoalId !== (autopilot.defaultGoalId() ?? null))
+      throw new Error("默认求职目标已变更，请重新打开工作台核对本轮条件。");
+    if (input.action === "boss-autopilot-default") {
+      autopilot.saveDefault(input.target, input.strategy);
+      return bossView(workspace, { note: "已保存默认投递目标。" });
+    }
+    await autopilot.start(input.target, input.strategy);
+    return bossView(workspace);
+  }
+  if (input.action === "boss-autopilot-pause" || input.action === "boss-autopilot-resume") {
+    new BossAutopilot(workspace).setPaused(input.runId, input.action === "boss-autopilot-pause");
+    return bossView(workspace);
+  }
+  if (input.action === "boss-autopilot-stop") {
+    new BossAutopilot(workspace).stop(input.runId);
+    return bossView(workspace);
+  }
   if (input.action === "boss-queue-add") {
     const job = await boss.detail(input.scanId, input.url);
     await groups.add(input.resumeId, job.id, input.groupId);

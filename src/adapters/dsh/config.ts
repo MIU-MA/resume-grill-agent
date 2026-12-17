@@ -1,10 +1,11 @@
 import Schema from "@deepseek-ai/schemastery";
 import { z } from "zod";
 import { capabilities } from "../../shared/capabilities.js";
+import { llmProviderKinds } from "../../shared/llm-settings.js";
 
 export const NativeConfig = Schema.object({
   llmEnabled: Schema.boolean().default(false).volatile(),
-  llmProvider: Schema.union(["deepseek", "openai", "ollama", "custom"]).default("deepseek").volatile(),
+  llmProvider: Schema.union(llmProviderKinds).default("deepseek").volatile(),
   llmBaseUrl: Schema.string().default("").volatile(),
   llmModel: Schema.string().default("").volatile(),
   llmRedactPii: Schema.boolean().default(true).volatile(),

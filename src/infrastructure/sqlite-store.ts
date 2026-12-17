@@ -84,6 +84,33 @@ export class Store {
     ).get(digest);
     return row ? JSON.parse(String(row.data)) as T : undefined;
   }
+  runItems<T>(kind: string, runId: string, offset: number, limit: number): T[] {
+    return this.db.prepare(
+      "SELECT data FROM objects WHERE kind=? AND json_extract(data,'$.runId')=? ORDER BY rowid LIMIT ? OFFSET ?",
+    ).all(kind, runId, limit, offset).map(row => JSON.parse(String(row.data)));
+  }
+  *skippedRunItems<T>(kind: string, runId: string): IterableIterator<T> {
+    const rows = this.db.prepare(`
+      SELECT data FROM objects WHERE kind=? AND json_extract(data,'$.runId')=?
+      AND json_extract(data,'$.status')='skipped' ORDER BY rowid DESC
+    `).iterate(kind, runId);
+    for (const row of rows) yield JSON.parse(String(row.data)) as T;
+  }
+  pendingRunItems<T>(kind: string, runId: string, limit: number): T[] {
+    return this.db.prepare(`
+      SELECT data FROM objects WHERE kind=? AND json_extract(data,'$.runId')=?
+      AND json_extract(data,'$.status') IN ('pending', 'needs_review') ORDER BY rowid DESC LIMIT ?
+    `).all(kind, runId, limit).map(row => JSON.parse(String(row.data)));
+  }
+  deliveryStrategies() {
+    const rows = this.db.prepare(`
+      SELECT json_extract(item.data,'$.deliveryId') deliveryId, json_extract(run.data,'$.strategy') strategy
+      FROM objects item JOIN objects run ON run.id=json_extract(item.data,'$.runId')
+      WHERE item.kind='boss-autopilot-item' AND run.kind='boss-autopilot'
+      AND json_extract(item.data,'$.deliveryId') IS NOT NULL AND json_extract(run.data,'$.strategy') IS NOT NULL
+    `).all();
+    return new Map(rows.map(r => [String(r.deliveryId),String(r.strategy)]));
+  }
   applicationEvents() {
     const events = new Map<string, Array<{ created_at: number; type: string; detail: string }>>();
     for (const row of this.db.prepare(`

@@ -485,6 +485,8 @@ export async function cardAction(
   cardId: string,
   value: any,
 ) {
+  if (value?.action === "boss-autopilot-start" || value?.action === "boss-autopilot-default" || value?.action === "boss-autopilot-resume")
+    throw new Error("请在 BOSS 工作台操作自动投递。");
   z.string().min(1).max(200).parse(sessionId);
   z.string().min(1).max(200).parse(cardId);
   const id = createHash("sha256")
@@ -496,6 +498,7 @@ export async function cardAction(
       .find((item) => item.id === id);
     return restoreView(workspace, saved?.reference ?? value.reference);
   }
+  if (value?.action === "boss-autopilot-progress") return humanAction(workspace, value);
   const view = await humanAction(workspace, value);
   const reference = viewReference(view);
   if (reference) workspace.store.put("dsh-card", { id, reference });

@@ -113,11 +113,7 @@ export function createBossDeliveryAdapter(
           jobPage = chat = page;
           let reason = "岗位详情身份或完整 JD 未核对通过，未联系招聘方";
           await wait(async () => {
-            const detail = await inspectBossDetail(page, {
-              url: task.url,
-              title: task.title,
-              company: task.company,
-            });
+            const detail = await inspectBossDetail(page, task);
             reason = detail.blockers.join(" ") || reason;
             if (
               detail.matched &&
@@ -163,6 +159,13 @@ export function createBossDeliveryAdapter(
             await active().evaluate(bossDeliveryDom, { action: "inspect" })
           ).outgoingTexts.map((message) => message.id),
         );
+        if (task.jdHash) {
+          const detail = await inspectBossDetail(active(), task);
+          if (!detail.matched || detail.blockers.length)
+            throw new Error(detail.blockers.join(" ") || "岗位身份与本次冻结记录不一致。");
+          if (detail.communication.labels.includes("继续沟通"))
+            throw new Error("官网显示已沟通过，未重复联系。");
+        }
         await claimContact(task.url);
         await active().evaluate(bossDeliveryDom, {
           action: "contact",

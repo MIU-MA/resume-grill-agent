@@ -14,7 +14,7 @@ DSH 原生插件之外，也可按宿主的 MCP 格式指向同一套服务，�
 }
 ```
 
-可按宿主方式加载 [求职 Skill](../skills/job-workbench/SKILL.md)，DSH 的旧 MCP 覆盖配置见 [示例](../examples/dsh-mcp.patch.yml)。同一 DSH profile 不要同时挂载原生版和 MCP 的重复工具。WorkBuddy 尚未实装。
+可按宿主方式加载 [求职 Skill](../skills/job-workbench/SKILL.md) 和 [模拟 HR 初筛 Skill](../skills/hr-screen/SKILL.md)。只读工具 `hr_screen` 接受已保存的 jobId 和可选的 resumeId，返回版本对比、证据、改写方向与 ATS 检查。可用 `compareJobIds` 附加最多 9 个已保存的同方向岗位。`comparison.recurring` 列出多次提及的要求、样本原句、证据待补数和加分项数，`actions` 给出当前 JD 的优先检查项，`timeFields` 列出未识别的实习信息。工具不能改写文件、确认或投递。DSH 的旧 MCP 覆盖配置见 [示例](../examples/dsh-mcp.patch.yml)。同一 DSH profile 不要同时挂载原生版和 MCP 的重复工具。WorkBuddy 尚未实装。
 
 流程：`import_resume → save_search_goal → discover_jobs / add_job → goal_candidates → review_context → propose_resume_changes → prepare_application_batch`。单份投递可用 `save_resume_version → prepare_application`；用户选择修改并核对实际附件后才能发送。
 

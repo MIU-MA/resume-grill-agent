@@ -2,8 +2,8 @@ import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, type RequestListener } from "node:http";
 import { once } from "node:events";
-import { OpenAiCompatibleLlmClient } from "../../src/infrastructure/llm/client.js";
-import { llmEndpoint, llmCredentialRef, redactResumePii, restoreRedactedPii, sanitizeLlmError } from "../../src/shared/llm-settings.js";
+import { completionParameters, OpenAiCompatibleLlmClient } from "../../src/infrastructure/llm/client.js";
+import { llmEndpoint, llmCredentialRef, llmModelPresets, matchingModelPreset, redactResumePii, restoreRedactedPii, sanitizeLlmError } from "../../src/shared/llm-settings.js";
 
 const req = { messages: [{ role: "user" as const, content: "test JSON" }] };
 const envelope = (content: string) => JSON.stringify({ choices: [{ message: { content } }], usage: { prompt_tokens: 12, completion_tokens: 4 } });
@@ -28,6 +28,43 @@ test("settings normalize endpoints, isolate credentials and reverse collision-fr
   const r = redactResumePii(text);
   assert.equal(r.text, "[PHONE_1] [PHONE_2] [PHONE_2] [EMAIL_1] [ID_1]");
   assert.equal(restoreRedactedPii(r.text, r.replacements), text);
+});
+test("model presets round-trip with endpoint-specific request parameters", () => {
+  for (const preset of llmModelPresets) {
+    const endpoint = llmEndpoint(preset)!;
+    assert.equal(matchingModelPreset(endpoint), preset);
+    assert.equal(endpoint.requiresApiKey, preset.provider !== "ollama");
+    const params = completionParameters(endpoint, 32, 0);
+    const expected = { max_tokens: 32, temperature: 0 };
+    switch (preset.provider) {
+      case "openai": assert.deepEqual(params, { max_completion_tokens: 32, reasoning_effort: "low" }); break;
+      case "dashscope": assert.deepEqual(params, { ...expected, enable_thinking: false }); break;
+      case "deepseek": assert.deepEqual(params, { ...expected, thinking: { type: "disabled" } }); break;
+      case "ollama": assert.deepEqual(params, { ...expected, reasoning_effort: "none" }); break;
+    }
+    const proxy = llmEndpoint({ ...preset, baseUrl: "https://example.com/v1" })!;
+    assert.equal(matchingModelPreset(proxy), undefined);
+    assert.deepEqual(completionParameters(proxy, 32, 0), expected);
+  }
+  assert.equal(llmEndpoint({ provider: "openai" })?.model, "gpt-4o-mini");
+  assert.equal(llmEndpoint({ provider: "deepseek", model: "saved-model" })?.model, "saved-model");
+});
+test("saved models removed from the picker keep their previous request format", () => {
+  const sampling = { max_tokens: 650, temperature: 0 };
+  const legacy = [
+    ["openai", "gpt-5.4-mini", { max_completion_tokens: 650, reasoning_effort: "none" }],
+    ["dashscope", "qwen-flash", { ...sampling, enable_thinking: false }],
+    ["dashscope", "qwen-plus", { ...sampling, enable_thinking: false }],
+    ["ollama", "qwen2.5:7b", sampling],
+    ["ollama", "qwen2.5:14b", sampling],
+  ] as const;
+  for (const [provider, model, expected] of legacy) {
+    const endpoint = llmEndpoint({ provider, model })!;
+    assert.equal(matchingModelPreset(endpoint), undefined);
+    assert.deepEqual(completionParameters(endpoint, 650, 0), expected);
+    const proxy = llmEndpoint({ provider, model, baseUrl: "https://example.com/v1" })!;
+    assert.deepEqual(completionParameters(proxy, 650, 0), sampling);
+  }
 });
 test("local completions support JSON, fenced objects, quoted braces, usage and verification", async t => {
   let calls = 0;

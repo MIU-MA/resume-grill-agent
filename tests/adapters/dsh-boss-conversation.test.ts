@@ -1,0 +1,238 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { setImmediate } from "node:timers/promises";
+import { BossConversation, bossChatIntent } from "../../src/adapters/dsh/boss-conversation.js";
+import { mount } from "../../src/adapters/dsh/host.js";
+import { bossView } from "../../src/adapters/dsh/views.js";
+import { Boss } from "../../src/core/boss.js";
+import { BossAutopilot } from "../../src/core/boss-autopilot.js";
+import { Workspace } from "../../src/core/workspace.js";
+import type { BossExecutor } from "../../src/infrastructure/boss-executor/index.js";
+import { Store } from "../../src/infrastructure/sqlite-store.js";
+
+test("只接收单独的投递指令，支持显式选目标和叫停", () => {
+  const id = randomUUID();
+  assert.deepEqual(bossChatIntent(`帮我去 boss 投简历 目标 ${id}`), { action: "start", goalId: id });
+  assert.equal(bossChatIntent("帮我去BOSS投简历！")?.action, "start");
+  assert.equal(bossChatIntent("停止 BOSS 投递")?.action, "stop");
+  assert.equal(bossChatIntent("查看BOSS投递进度")?.action, "status");
+  assert.deepEqual(bossChatIntent("去 BOSS 投前端开发，上海优先，广泛投递"), {
+    action: "start", request: { directions: ["前端开发"], preferences: "上海优先" }, strategy: "broad",
+  });
+  assert.deepEqual(bossChatIntent("帮我去BOSS投简历，精准投递"), {action: "start", goalId: undefined, strategy: "precise"});
+  assert.notEqual(bossChatIntent("能否去 BOSS 投前端开发，广泛投递")?.action, "start");
+  for (const line of ["“帮我去BOSS投简历”", "能帮我去BOSS投简历吗？", "不要帮我去BOSS投简历", "帮我去BOSS投简历 目标 不存在", "/resume-grill 帮我去BOSS投简历"])
+    assert.equal(bossChatIntent(line), undefined);
+});
+
+test("用户一句话指定职责、城市、软偏好和明确的限制", () => {
+  assert.deepEqual(bossChatIntent("帮我在 BOSS 直聘投简历"), { action: "start", goalId: undefined });
+  assert.deepEqual(bossChatIntent("用现有简历帮我投上海的前端岗位"), {
+    action: "start", request: { directions: ["前端"], cities: ["上海"] },
+  });
+  assert.deepEqual(bossChatIntent("用我现有的简历去 BOSS 投前端开发，上海优先"), {
+    action: "start", request: { directions: ["前端开发"], preferences: "上海优先" },
+  });
+  assert.deepEqual(bossChatIntent("请帮我在 BOSS 上投重庆的产品经理，排除外包，月薪不低于20K"), {
+    action: "start", request: { directions: ["产品经理"], cities: ["重庆"], exclude: ["外包"],
+      salary: {period: "month", min: 20000} },
+  });
+  assert.deepEqual(bossChatIntent("去BOSS投舟山市的机械工程师"), {
+    action: "start", request: { directions: ["机械工程师"], cities: ["舟山"] },
+  });
+  assert.deepEqual(bossChatIntent("去BOSS投上海市场运营"), {
+    action: "start", request: { directions: ["市场运营"], cities: ["上海"] },
+  });
+  for (const [title, suffix] of [["风控", "岗位"], ["量化策略", "职位"], ["个贷风控", "岗"]]) {
+    assert.deepEqual(bossChatIntent(`用现有简历帮我投上海的${title}${suffix}`), {
+      action: "start", request: { directions: [title], cities: ["上海"] },
+    });
+  }
+});
+
+test("否定、询问、引用和不能完整解析的附加条件均不能授权", () => {
+  for (const text of [
+    "那就按这个改吧，工作台能直接启动，聊天也能一句话投，先别真投。",
+    "用现有简历帮我投上海的前端岗位，先别真投", "用现有简历帮我投上海的前端岗位吗",
+    "用现有简历帮我投上海的前端岗位，不要投递", "如果我说用现有简历帮我投上海的前端岗位",
+    "“用现有简历帮我投上海的前端岗位”", "用现有简历帮我投上海的前端岗位\n这只是例子",
+    "帮我去 BOSS 投前端，投完发邮件", "去 BOSS 投上海的前端岗位，只投杭州",
+    "帮我去 BOSS 投前端开发，最多投一个", "帮我去BOSS投前端开发，只看全职",
+    "用现有简历帮我投上海的前端岗位，暂时不要真正启动",
+    "帮我去BOSS投先不投的前端岗位", "用现有简历帮我投不加班前端工程师",
+    "去 BOSS 投前端开发，只投实习", "去 BOSS 投工资30K以上的机械工程师",
+    "用现有简历帮我投几个岗位", "用现有简历帮我投这个职位", "去 BOSS 投上海的合适的岗位",
+    "去 BOSS 投上海的三个风控岗位", "去 BOSS 投上海的远程风控岗位", "去 BOSS 投月入20K的岗位",
+    "去 BOSS 投上海的岗位", "去 BOSS 投上海的两种职位",
+    "去 BOSS 投上海的优质岗位", "去 BOSS 投符合心意的岗位",
+  ]) assert.notEqual(bossChatIntent(text)?.action, "start", text);
+  assert.equal(bossChatIntent("去 BOSS 投前端开发，只考虑每周到岗四天的岗位")?.action, "clarify");
+});
+
+test("DSH 只把实时用户 RPC 原话转入人工命令，不响应模型、旧消息、引用或恢复", async () => {
+  const chat = new BossConversation({} as Workspace);
+  const lines: string[] = [];
+  const history: any[] = [];
+  const session = {
+    firstLiveSeq: 0,
+    eventAt: (seq: number) => history[seq],
+    snapshotEvents: (from: number, to: number) => history.slice(from, to),
+  };
+  const agent = { session, inject: () => {} };
+  let listener!: (session: typeof agent.session, event: any) => void;
+  let initiator: unknown;
+  let root = true;
+  chat.listen({
+    agents: { roots: () => root ? [agent] : [], currentInitiator: () => initiator },
+    commands: { execute: async (_agent, line) => { lines.push(line); } },
+    on: (name, fn) => { assert.equal(name, "session/event"); listener = fn; return () => {}; },
+  });
+  const message = () => ({ id: randomUUID(), role: "user", source: { kind: "user", rpcId: randomUUID() },
+    content: [{ type: "text", text: "帮我去BOSS投简历" }] });
+  const insert = (item: any) => {
+    const event = { seq: history.length, type: "agent/inbox/spliced", data: { inserted: [item] } };
+    history.push(event);
+    listener(session, event);
+    return event;
+  };
+  const original = message();
+  const origEvent = insert(original);
+  listener(session, origEvent);
+  insert(original);
+  insert({ ...message(), source: { kind: "tool", rpcId: randomUUID() } });
+  insert({ ...message(), source: { kind: "resume-grill", rpcId: randomUUID() } });
+  insert({ ...message(), source: { kind: "user" } });
+  insert({ ...message(), role: "assistant" });
+  insert({ ...message(), content: [{ type: "text", text: "帮我去BOSS投简历" }, { type: "image" }] });
+  initiator = agent;
+  insert(message());
+  initiator = undefined;
+  root = false;
+  insert(message());
+  root = true;
+  session.firstLiveSeq = history.length + 1;
+  insert(message());
+  listener(session, { ...origEvent, seq: history.length });
+  insert({ ...message(), content: [{ type: "text", text: "停止BOSS投递" }] });
+  insert({ ...message(), content: [{ type: "text", text: "用现有简历帮我投上海的前端岗位" }] });
+  await setImmediate();
+  assert.deepEqual(lines, ["/resume-grill 帮我去BOSS投简历", "/resume-grill 停止BOSS投递", "/resume-grill 用现有简历帮我投上海的前端岗位"]);
+});
+
+test("工作台启动和默认设置只接受根会话的直接用户操作", async () => {
+  const root = { session: { firstLiveSeq: 0, eventAt: () => undefined, snapshotEvents: () => [] }, inject: () => {} };
+  let initiator: unknown;
+  let command!: (args: {rawInput: string; agent: typeof root; signal: AbortSignal}) =>
+    Promise<{kind: string; text: string}>;
+  const workspace = { capabilities: ["boss"], store: { list: () => [] } } as unknown as Workspace;
+  mount({
+    agents: { roots: () => [root], currentInitiator: () => initiator },
+    tools: { register: () => () => {} },
+    commands: { register: spec => { command = spec.handler; return () => {}; } },
+    systemPrompt: { section: () => () => {} },
+    effect: effect => effect(),
+  }, workspace);
+  const invoke = (rawInput: string, agent = root) => command({rawInput, agent, signal: new AbortController().signal});
+  for (const action of ["boss-autopilot-start", "boss-autopilot-default", "boss-autopilot-resume"]) {
+    const input = {action, surface: "workbench"};
+    initiator = root;
+    assert.match((await invoke(JSON.stringify(input))).text, /主会话的 BOSS 工作台/);
+    initiator = undefined;
+    assert.match((await invoke(JSON.stringify(input), {...root})).text, /主会话的 BOSS 工作台/);
+    assert.match((await invoke(JSON.stringify({...input, cardId: "old-card"}))).text, /主会话的 BOSS 工作台/);
+    assert.match((await invoke(JSON.stringify({action}))).text, /主会话的 BOSS 工作台/);
+  }
+  assert.match((await invoke("用现有简历帮我投上海的前端岗位", {...root})).text, /DSH 主会话/);
+  assert.match((await invoke("去 BOSS 投前端开发，只考虑每周到岗四天的岗位")).text, /请明确这轮/);
+});
+
+test("未保存目标时，用户原话经挂载的命令启动一轮，工作台和恢复视图读取同一轮", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "dsh-boss-chat-"));
+  const store = new Store(directory);
+  t.after(async () => { store.close(); await rm(directory, {recursive: true, force: true}); });
+  const workspace = new Workspace(store, undefined, undefined, ["boss"], {
+    enabled: () => true, currentMeta: () => ({model: "fixture", isLoopback: true}),
+    completeJson: async () => assert.fail("空搜索结果不应请求判断模型"),
+    verify: async () => assert.fail("不应连接模型"),
+  });
+  const resume = await workspace.createResume("测试主简历", "项目经历\n使用测试数据进行风控分析");
+  const requests: string[] = [];
+  new Boss(workspace).useExecutor({
+    ready: true, browserSessionId: "test-chat",
+    async request(path: string, input: {query: string}) {
+      requests.push(path);
+      assert.equal(path, "/search");
+      assert.equal(input.query, "风控");
+      return {state: "empty", query: input.query, readId: "empty-search", jobs: []};
+    },
+  } as unknown as BossExecutor);
+
+  const history: any[] = [];
+  const session = {firstLiveSeq: 0, eventAt: (seq: number) => history[seq],
+    snapshotEvents: (from: number, to: number) => history.slice(from, to)};
+  const worker = new BossAutopilot(workspace);
+  let startedRun: string | undefined;
+  const root = {session, inject() { startedRun = worker.status()?.id; }};
+  let listen!: (source: typeof session, event: any) => void;
+  type Result = {kind: string; text: string};
+  let command!: (input: {rawInput: string; agent: typeof root; signal: AbortSignal}) => Promise<Result>;
+  const calls: Promise<Result>[] = [];
+  mount({
+    agents: {roots: () => [root], currentInitiator: () => undefined},
+    on: (_name, callback) => { listen = callback; return () => {}; },
+    commands: {
+      register(spec) { command = spec.handler; return () => {}; },
+      async execute(agent, line, _attachments, signal) {
+        assert.ok(line.startsWith("/resume-grill "));
+        const result = command({rawInput: line.slice("/resume-grill ".length), agent, signal});
+        calls.push(result);
+        return result;
+      },
+    },
+    tools: {register: () => () => {}}, systemPrompt: {section: () => () => {}}, effect: fn => fn(),
+  }, workspace);
+  const message = {id: randomUUID(), role: "user", source: {kind: "user", rpcId: randomUUID()},
+    content: [{type: "text", text: "用现有简历帮我投上海的风控岗位"}]};
+  const event = {seq: 0, type: "agent/inbox/spliced", data: {inserted: [message]}};
+  history.push(event);
+  listen(session, event);
+  await setImmediate();
+  assert.equal(calls.length, 1);
+  assert.match((await calls[0]).text, /已完成.*风控.*已投 0/s);
+  const run = worker.status()!;
+  assert.equal(run.id, startedRun);
+  assert.equal(run.goal.resumeId, resume.id);
+  assert.deepEqual(run.goal.cities, ["上海"]);
+  assert.deepEqual(store.list("goal"), []);
+  const view = bossView(workspace).automatic!;
+  const tick = await command({rawInput: JSON.stringify({action: "boss-autopilot-tick"}), agent: root, signal: new AbortController().signal});
+  assert.deepEqual(JSON.parse(tick.text), view);
+  assert.deepEqual([view.goal, view.status, view.sent], ["风控", "finished", 0]);
+
+  session.firstLiveSeq = history.length;
+  listen(session, event);
+  const replay = {...event, seq: history.length};
+  history.push(replay);
+  listen(session, replay);
+  const restored = await command({rawInput: JSON.stringify({action: "restore", reference: {action: "boss"}}),
+    agent: root, signal: new AbortController().signal});
+  await setImmediate();
+  assert.deepEqual(JSON.parse(restored.text).automatic, view);
+  assert.equal(calls.length, 1);
+  assert.equal(store.list("boss-autopilot").length, 1);
+  assert.deepEqual(requests, ["/search"]);
+});
+
+test("明确列出多个方向可共用本轮限定条件，分方向城市或含糊附加项需要核对",()=>{
+  assert.deepEqual(bossChatIntent("去 BOSS 投前端开发实习生、全栈开发实习生，上海优先，广泛投递"),{
+    action:"start",strategy:"broad",request:{directions:["前端开发实习生","全栈开发实习生"],preferences:"上海优先"},
+  });
+  for (const command of ["去 BOSS 投上海前端开发、杭州全栈开发","去 BOSS 投前端开发、别的也行",
+    "去 BOSS 投前端开发、先别真正启动","去 BOSS 投前端开发、全栈开发吗"]) {
+    assert.notEqual(bossChatIntent(command)?.action,"start");
+  }
+});

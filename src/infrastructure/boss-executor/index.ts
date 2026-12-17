@@ -13,7 +13,7 @@ import { BossBrowserReader } from "./boss-reader.js";
 import { createBossBatch } from "./boss-batch.js";
 import { inspectBossDetail } from "./boss-inspection.js";
 import { BossDetailError } from "../../domain/boss-inspection.js";
-import { readBossJobList } from "./boss-job-list.js";
+import { readBossJobList, type BossListWindow } from "./boss-job-list.js";
 
 type Page = NonNullable<Awaited<ReturnType<BossBrowserReader["openBossPage"]>>>;
 const messages = {
@@ -25,6 +25,13 @@ const messages = {
 };
 const navigationInterruption =
   /execution context|context with specified id|aborted by navigation|inspected target navigated/i;
+function searchContext(address: string) {
+  const url = new URL(address);
+  if (url.origin !== "https://www.zhipin.com" || url.pathname !== "/web/geek/jobs") return undefined;
+  for (const field of ["page", "pageNum", "pageNo"]) url.searchParams.delete(field);
+  url.searchParams.sort();
+  return url.href;
+}
 const autoBackends: BossBrowserBackend[] = ["ego", "edge", "chrome"];
 const browserNames = {
   ego: "ego",
@@ -45,6 +52,7 @@ export class BossExecutor {
     id: string;
     address: string;
     jobs: BossJob[];
+    afterUrl?: string;
   };
   private readonly batches;
   private backend?: BossBrowserBackend;
@@ -184,7 +192,7 @@ export class BossExecutor {
     return this.page;
   }
 
-  private async readJobs(expectedQuery?: string): Promise<BossJobRead> {
+  private async readJobs(expectedQuery?: string, window?: BossListWindow): Promise<BossJobRead> {
     const page = this.requirePage();
     const address = page.url();
     this.lastRead = undefined;
@@ -196,7 +204,7 @@ export class BossExecutor {
     };
     let result;
     try {
-      result = await page.evaluate(readBossJobList);
+      result = await page.evaluate(readBossJobList, window);
     } catch (error) {
       if (error instanceof Error && navigationInterruption.test(error.message))
         return loading;
@@ -212,25 +220,68 @@ export class BossExecutor {
       state !== "verification"
     )
       return loading;
+    if (result.atEnd) return { state: "empty", query, jobs: [], message: messages.empty };
     if (state === "ready") {
       const readId = randomUUID();
-      this.lastRead = { id: readId, address, jobs };
+      this.lastRead = { id: readId, address, jobs, afterUrl: result.afterUrl };
       return { state, query, readId, jobs };
     }
     return { state, query, jobs: [], message: messages[state] };
   }
 
-  private async searchJobs(query: string) {
+  private async nextPage(input: unknown) {
+    const { readId } = z.object({ readId: z.uuid() }).strict().parse(input);
+    const page = this.requirePage();
+    const prior = this.lastRead;
+    if (!prior || prior.id !== readId || prior.address !== page.url()) return { status: "stale" };
+    const context = searchContext(prior.address);
+    if (!context || !prior.jobs.length) return { status: "unsupported" };
+    this.lastRead = undefined;
+    try {
+      const before = await page.evaluate(readBossJobList, {
+        afterUrl: prior.afterUrl,
+        advance: { address: prior.address, jobs: prior.jobs },
+      });
+      if (before.state === "login" || before.state === "verification")
+        return { status: "page", page: { state: before.state, query: before.query, jobs: [], message: messages[before.state] } };
+      if (before.advance !== "started") return { status: before.advance ?? "stale" };
+    } catch (error) {
+      // Navigation can destroy the execution context after the click succeeded.
+      // Only read the resulting page; never issue a second click.
+      if (!(error instanceof Error && navigationInterruption.test(error.message))) throw error;
+    }
+    const previousUrls = new Set(prior.jobs.map(({ url }) => url));
+    const deadline = Date.now() + 5000;
+    for (;;) {
+      const window = page.url() === prior.address
+        ? { afterUrl: prior.jobs.at(-1)!.url, previousUrls: [...previousUrls] } : undefined;
+      const result = await this.readJobs(undefined, window);
+      if (result.state === "login" || result.state === "verification") return { status: "page", page: result };
+      if (this.page !== page || searchContext(page.url()) !== context) break;
+      if (result.state === "ready" && result.jobs.some(({ url }) => !previousUrls.has(url)))
+        return { status: "page", page: result };
+      if (result.state === "empty") return { status: "end" };
+      if (Date.now() >= deadline) {
+        this.lastRead = undefined;
+        return { status: "stalled" };
+      }
+      await wait(250);
+    }
+    this.lastRead = undefined;
+    return { status: "stale" };
+  }
+
+  private async searchJobs(query: string, fromFirstPage = false) {
     const page = this.requirePage();
     let current = await this.readJobs();
     const readyBy = Date.now() + 4000;
     // Let the initial page settle before issuing a new search.
-    while (current.state === "loading" && current.query !== query && Date.now() < readyBy) {
+    while (current.state === "loading" && (fromFirstPage || current.query !== query) && Date.now() < readyBy) {
       await wait(300);
       current = await this.readJobs();
     }
     if (current.state === "loading")
-      return current.query === query
+      return !fromFirstPage && current.query === query
         ? current
         : {
           ...current,
@@ -240,12 +291,12 @@ export class BossExecutor {
     if (
       current.state === "login" ||
       current.state === "verification" ||
-      (current.query === query && current.state !== "unsupported")
+      (!fromFirstPage && current.query === query && current.state !== "unsupported")
     )
       return current;
     this.lastRead = undefined;
     try {
-      await page.searchJobs(query);
+      await page.searchJobs(query, fromFirstPage);
     } catch (error) {
       if (!(error instanceof Error && navigationInterruption.test(error.message)))
         throw error;
@@ -331,13 +382,15 @@ export class BossExecutor {
       }
       case "/search":
         return this.exclusive(async () => {
-          const { query } = z
-            .object({ query: z.string().trim().min(1).max(120) })
+          const { query, fromFirstPage } = z
+            .object({ query: z.string().trim().min(1).max(120), fromFirstPage: z.boolean().optional() })
             .parse(input);
-          return this.searchJobs(query);
+          return this.searchJobs(query, fromFirstPage);
         });
       case "/jobs":
         return this.exclusive(() => this.readLegacyJobs());
+      case "/jobs/next":
+        return this.exclusive(() => this.nextPage(input));
       case "/inspect-job":
         return this.exclusive(() => this.inspect(input));
       case "/boss-batches":

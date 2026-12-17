@@ -20,6 +20,7 @@ export const simulationBatchSchema = z
             }),
             company: z.string().max(200),
             title: z.string().min(1).max(200),
+            jdHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
             greeting: z.string().trim().min(1).max(1000),
           })
           .strict(),
@@ -64,6 +65,7 @@ export type BrowserTask = {
   url: string;
   company: string;
   title: string;
+  jdHash?: string;
   state: "queued" | "running" | "verified" | "failed" | "uncertain";
   error?: string;
   steps: BrowserStep[];

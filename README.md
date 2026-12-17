@@ -41,9 +41,11 @@
 
 核对岗位时会同时输出简历风险提示、岗位差距分析和面试追问点；投递后也可以基于当时投出的版本继续准备面试。
 
-如需启用模型辅助分析，可在 DSH 设置页「Resume Grill 模型」中填写服务地址与 API Key（Ollama 等可留空），或通过环境变量 `RESUME_LLM_ENABLED=1`、`RESUME_LLM_PROVIDER`、`RESUME_LLM_MODEL`、`RESUME_LLM_API_KEY` 配置。发往外部接口时默认隐藏手机号、邮箱和证件号。
+在 **BOSS 投递 → 模型设置** 或 DSH 设置页 **Resume Grill 模型** 中选择模型预设，服务地址和模型名会自动填入。2026 年 12 月核对的云端选项有 DeepSeek V4.1 Flash / V4 Pro、百炼北京的 Qwen4 35B-A3B / Max，以及 OpenAI GPT-6.2 Sol / Astra。Ollama 本机可选 Qwen4 35B-A3B（约 37 GB）或 Granite 4.2 3B（约 2.2 GB）。云端服务填写对应的 API Key，本机预设先在 Ollama 下载所选模型。勾选启用并保存后，可点 **测试模型连接**。自建服务可选 **自定义模型**。通过环境变量配置时使用 `RESUME_LLM_ENABLED=1`、`RESUME_LLM_PROVIDER`、`RESUME_LLM_MODEL`、`RESUME_LLM_API_KEY`。发往外部接口时默认隐藏手机号、邮箱和证件号。
 
 ### BOSS 投递
+
+在 **Resume Grill → BOSS 投递** 选择主简历和方向，点 **让 Agent 自动投递**，也可以在 DSH 对话里直接说“用现有简历帮我投上海的前端岗位”。有默认目标时，说“帮我去 BOSS 投简历”即可沿用。两个入口共用本轮任务和进度，都需要启用岗位判断模型并连接已登录的 BOSS 浏览器。模型逐岗读 JD，匹配后发招呼和简历图片，整轮不设投递总数。可以在工作台或聊天里查进度、叫停。[启动条件和投递记录](docs/boss.md#一句话直接投递)
 
 在 **Resume Grill → BOSS 投递** 选主简历和招聘类型（实习、校招、全职），点「找岗位并准备投递」。插件从当前页最多核对 10 份完整 JD，准备符合条件的岗位。缺少依据的岗位可在列表里查看。核对前可增减岗位、换简历或调整顺序。[BOSS 使用说明](docs/boss.md)
 

@@ -3,7 +3,9 @@ import type { NativeView } from "./views.js";
 import { ApplicationReview } from "./ApplicationReview.js";
 import { JobMailCompose } from "./JobMailCompose.js";
 import { CareerReadResult } from "./CareerBrowser.js";
-import { nativeCommandError, nativeControls, type ReadResumeImage } from "./controls.js";
+import { nativeCommandError, nativeControls, type ReadResumeImage, type ReadBossProgress } from "./controls.js";
+import { liveBossRun } from "../../domain/boss-strategy.js";
+import { watchBossProgress } from "./boss-progress.js";
 import { notifyWorkspaceChanged, onWorkspaceChanged } from "./updates.js";
 import { ResumeDocument } from "./ResumeDocument.js";
 import { BossWorkbench } from "./BossWorkbench.js";
@@ -41,6 +43,7 @@ type Props = {
   ask: (text: string) => Promise<unknown>;
   openFile: (path: string) => void;
   readResumeImage?: ReadResumeImage;
+  readBossProgress?: ReadBossProgress;
 };
 function reviewRequest(view: Extract<NativeView, { kind: "review" }>) {
   return `请调用 resume_grill_review_context 读取简历 ${view.resumeId} 与岗位 ${view.jobId}${view.goalId ? `，保留 goalId ${view.goalId}` : ""}，基于当前 JD 和简历原文生成逐条修改，并调用 resume_grill_propose_resume_changes 保存新建议。不得编造经历、替我接受修改、准备或发送邮件。`;
@@ -48,18 +51,22 @@ function reviewRequest(view: Extract<NativeView, { kind: "review" }>) {
 export function NativeCard({
   initial,
   initialIsCurrent = false,
+  workbench = false,
   act,
   ask,
   openFile,
   readResumeImage,
+  readBossProgress,
   sessionId,
 }: {
   initial: NativeView;
   initialIsCurrent?: boolean;
+  workbench?: boolean;
   act: Action;
   ask: Props["ask"];
   openFile: Props["openFile"];
   readResumeImage?: ReadResumeImage;
+  readBossProgress?: ReadBossProgress;
   sessionId?: string;
 }) {
   const lock = useRef(!initialIsCurrent);
@@ -73,6 +80,25 @@ export function NativeCard({
     [accepted, setAccepted] = useState<string[]>([]),
     [selected, setSelected] = useState<string[]>([]);
   const busy = working || requesting;
+  const [progressError, setProgressError] = useState(false);
+  const pollingId = restored && view.kind === "boss" && !view.groupFocus && !view.deliveryFocus &&
+    liveBossRun(view.automatic?.status) ? view.automatic?.id : undefined;
+  useEffect(() => {
+    setProgressError(false);
+    if (!pollingId || !readBossProgress) return;
+    return watchBossProgress(readBossProgress, () => lock.current ? undefined : refreshVersion.current,
+      async (automatic, current) => {
+        if (!automatic || !liveBossRun(automatic.status) || automatic.id !== pollingId) {
+          // Refresh the delivery list once after the run transitions out of this card.
+          const latest = await act({ action: "boss-autopilot-progress" });
+          if (!current()) return;
+          if (latest?.kind === "boss") setView(latest);
+        } else {
+          setView(previous => previous.kind === "boss" && previous.automatic?.id === pollingId
+            ? { ...previous, automatic } : previous);
+        }
+      }, setProgressError);
+  }, [pollingId, sessionId]);
   const bossSource = view.kind === "review" &&
     (view.channel === "boss" || isBossSource(view.job.sourceUrl));
   const bossReview = bossSource && view.kind === "review" &&
@@ -150,6 +176,7 @@ export function NativeCard({
   }, [restored, sessionId, view]);
   const run = async (input: unknown) => {
     if (lock.current) return false;
+    refreshVersion.current++;
     lock.current = true;
     setBusy(true);
     setError("");
@@ -226,7 +253,10 @@ export function NativeCard({
     <section className="rg-native" aria-label="Resume Grill 求职卡片">
       <style>{__NATIVE_CSS__}</style>
       {view.kind === "boss" && (
-        <BossWorkbench view={view} busy={busy} run={run} readResumeImage={readResumeImage} />
+        <>
+          {progressError && <p role="status">进度暂时无法更新，正在自动重试。</p>}
+          <BossWorkbench view={view} busy={busy} run={run} readResumeImage={readResumeImage} workbench={workbench} />
+        </>
       )}
       {view.kind === "resume" && (
         <ResumeDocument
@@ -649,6 +679,7 @@ export function Card(props: Props) {
       ask={props.ask}
       openFile={props.openFile}
       readResumeImage={props.readResumeImage}
+      readBossProgress={props.readBossProgress}
       sessionId={(props as any).sessionId}
     />
   );
@@ -690,6 +721,7 @@ function CommandSummary({ node }: any) {
   } catch {
     return <span>求职操作参数无效。</span>;
   }
+  if (input.action === "boss-autopilot-tick" || input.action === "boss-autopilot-progress") return null;
   if (input.action === "restore" && node.outcome?.kind === "success")
     return null;
   if (input.surface === "workbench") return null;

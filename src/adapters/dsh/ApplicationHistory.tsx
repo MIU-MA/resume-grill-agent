@@ -53,7 +53,8 @@ function localDate() {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-function FollowupEditor({ current, busy, save, cancel }: {
+function FollowupEditor({ current, busy, save, cancel, trackReply }: {
+  trackReply: boolean;
   current?: Followup;
   busy: boolean;
   save: (data: FollowupFields) => void;
@@ -62,10 +63,11 @@ function FollowupEditor({ current, busy, save, cancel }: {
   const [stage, setStage] = useState<FollowupFields["stage"]>(current?.stage ?? "waiting");
   const [dueDate, setDueDate] = useState(current?.dueDate ?? "");
   const [note, setNote] = useState(current?.note ?? "");
+  const [reply,setReply] = useState(current?.reply === undefined ? "" : current.reply ? "yes" : "no");
   return (
     <form className="rg-followup-editor" onSubmit={(event) => {
       event.preventDefault();
-      if (!busy) save({ stage, dueDate, note });
+      if (!busy) save({ stage, dueDate, note, ...(trackReply && reply && {reply:reply === "yes"}) });
     }}>
       <div className="rg-followup-fields">
         <label>跟进进展
@@ -77,6 +79,11 @@ function FollowupEditor({ current, busy, save, cancel }: {
           <input aria-label="下次跟进日期" type="date" value={dueDate} disabled={busy} onChange={(event) => setDueDate(event.target.value)} />
         </label>}
       </div>
+      {trackReply && <label>招聘方回复
+        <select value={reply} disabled={busy} onChange={e => setReply(e.target.value)}>
+          <option value="">未记录</option><option value="yes">已回复</option><option value="no">尚未回复</option>
+        </select>
+      </label>}
       <label>跟进备注
         <textarea aria-label="跟进备注" rows={3} value={note} maxLength={1000} disabled={busy} onChange={(event) => setNote(event.target.value)} />
       </label>
@@ -84,6 +91,22 @@ function FollowupEditor({ current, busy, save, cancel }: {
       <button type="button" disabled={busy} onClick={cancel}>取消</button>
     </form>
   );
+}
+
+function ResponseStats({stats}: {stats:NonNullable<Snapshot["bossResponses"]>}) {
+  const {total} = stats;
+  const rate = (n:number|null) => n === null ? "—" : n + "%";
+  return <details className="rg-hr rg-replies">
+    <summary>BOSS 回复率 {rate(total.rate)} · 已回复 {total.replies} · 未记录 {total.unrecorded}</summary>
+    <p className="rg-note">只统计已核验投递。在「记录跟进」标记招聘方是否回复。回复率按已回复数除以已记录数计算，未记录不参与。</p>
+    {[{label:"简历版本",rows:stats.resumes},{label:"匹配策略",rows:stats.strategies}].map(group =>
+      <div className="rg-hr-matrix" key={group.label}><table>
+        <thead><tr><th>{group.label}</th><th>已投</th><th>已记录</th><th>已回复</th><th>回复率</th></tr></thead>
+        <tbody>{group.rows.map(row => <tr key={row.id}><td>{row.name}
+          {group.rows.some(r=>r.name === row.name && r.id !== row.id) && " · " + row.id.slice(0,6)}</td>
+          <td>{row.sent}</td><td>{row.recorded}</td><td>{row.replies}</td><td>{rate(row.rate)}</td></tr>)}</tbody>
+      </table></div>)}
+  </details>;
 }
 
 export function ApplicationHistory({ data, pending, busy, open, save }: {
@@ -112,6 +135,7 @@ export function ApplicationHistory({ data, pending, busy, open, save }: {
           <button aria-pressed={dueOnly} className={dueOnly ? "rg-quiet-action" : undefined}
             onClick={() => { setDueOnly(!dueOnly); setEditing(undefined); }}>到期跟进 {dueCount}</button>
         )} />
+      {!pending && data.bossResponses && data.bossResponses.total.sent > 0 && <ResponseStats stats={data.bossResponses}/>}
       {visible.length ? (
         <JobList>
           {visible.map(({ row, key, followup, due }) => (
@@ -121,6 +145,7 @@ export function ApplicationHistory({ data, pending, busy, open, save }: {
               {!pending && (followup || row.successful) && (
                 <div className="rg-followup-summary">
                   <strong>{stageLabel[followup?.stage ?? "waiting"]}</strong>
+                  {row.channel === "boss" && row.successful && <span>{followup?.reply === undefined ? "回复未记录" : followup.reply ? "已回复" : "尚未回复"}</span>}
                   {followup?.dueDate && <span data-due={due}>{due ? "到期" : "下次跟进"} {followup.dueDate}</span>}
                   {followup?.note && <p>{followup.note}</p>}
                 </div>
@@ -138,6 +163,7 @@ export function ApplicationHistory({ data, pending, busy, open, save }: {
               )}
             </>} details={editing === key && (
               <FollowupEditor key={`${key}:${followup?.revision ?? 0}`} current={followup} busy={busy}
+                trackReply={row.channel === "boss" && row.successful}
                 cancel={() => setEditing(undefined)} save={(fields) => {
                   void save({ action: "save-application-followup", channel: row.channel,
                     applicationId: row.id, revision: followup?.revision ?? 0, data: fields,

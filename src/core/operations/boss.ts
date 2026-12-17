@@ -2,6 +2,8 @@ import type { Workspace } from "../workspace.js";
 import { operationModule, type OperationModule } from "./module.js";
 import { z } from "zod";
 import { Boss } from "../boss.js";
+import { ApplicationFollowups } from "../application-followups.js";
+import { BossAutopilot, bossRunProgress } from "../boss-autopilot.js";
 import { BossDeliveries } from "../boss-deliveries.js";
 import { BossGroups } from "../boss-groups.js";
 import { BossShortlists } from "../boss-shortlists.js";
@@ -14,6 +16,20 @@ export function bossOperations(workspace: Workspace): OperationModule {
   const deliveries = new BossDeliveries(workspace);
   return {
     tools: operationModule((tool) => {
+      tool("boss_autopilot_status", "查看本轮 BOSS 自动投递进度及各岗位的判断依据和回执状态。offset 每次可递增 30。",
+        { id: z.uuid().optional(), offset: z.number().int().nonnegative().default(0) },
+        ({ id, offset }) => {
+          const pilot = new BossAutopilot(workspace);
+          const run = pilot.status(id);
+          if (!run) return { items: [] };
+          const {id: runId, status, note, goal, resumeName, reviewed, skipped, sent, currentDeliveryId} = run;
+          return {run: {id: runId, status, ...bossRunProgress(run), ...(run.temporaryGoal ? {} : {goalId: goal.id}),
+            directions: goal.directions, cities: goal.cities, preferences: goal.preferences, resumeName, reviewed, skipped, sent, note, currentDeliveryId},
+            skipGroups: pilot.skipSummary(run.id).map(({kind, label, count}) => ({kind, label, count})),
+            items: pilot.details(run.id, offset)};
+        }, true);
+      tool("boss_pause_autopilot", "按用户要求停止本轮 BOSS 自动投递，停止后不会自动恢复。",
+        {}, () => new BossAutopilot(workspace).stop() ?? {note: "当前没有自动投递任务。"});
       tool(
         "boss_status",
         "检查用户已连接的本机 BOSS 执行器状态。不建立新浏览器，不发送。",
@@ -106,6 +122,7 @@ export function bossOperations(workspace: Workspace): OperationModule {
       );
     }),
     snapshot: () => ({
+      bossResponses: new ApplicationFollowups(workspace).bossResponses(),
       bossScans: workspace.store.list("boss-scan", 5),
       bossShortlists: workspace.store.list("boss-shortlist", 5),
       bossGroups: new BossGroups(workspace).list(),

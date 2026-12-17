@@ -1,9 +1,10 @@
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useState, type ReactNode } from "react";
 import type { viewReference } from "./card-model.js";
 
 type Preference = string | boolean;
 type Reference = ReturnType<typeof viewReference>;
 export const WorkbenchSession = createContext<string | undefined>(undefined);
+export const WorkbenchModelSettings = createContext<((onChanged: () => void) => ReactNode) | null>(null);
 
 function storageKey(sessionId: string, key: string) {
   return `resume-grill-workbench:${encodeURIComponent(sessionId)}:${key}`;

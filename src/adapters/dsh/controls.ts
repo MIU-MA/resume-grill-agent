@@ -1,4 +1,7 @@
 import { brandName } from "./branding.js";
+import type { bossProgressView } from "./views.js";
+
+export type ReadBossProgress = () => Promise<ReturnType<typeof bossProgressView>>;
 
 /** DSH 0.2.2 keeps main-view ownership on catalog entries, older hosts expose current. */
 export function selectedSessionId(state: any): string | undefined {
@@ -58,20 +61,22 @@ export function nativeControls(ctx: any, sessionId: string, surface?: string) {
     signal.throwIfAborted();
     return URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
   };
+  const act = async (input: unknown) => {
+    const response = await ctx.remote.commands.execute(
+      sessionId,
+      `/resume-grill ${JSON.stringify({ ...(input as object), ...(surface ? { surface } : {}) })}`,
+      [],
+    );
+    if (!response.ok) throw new Error(nativeCommandError(input, response.error.message));
+    const result = response.value?.result;
+    if (!result || result.kind !== "success")
+      throw new Error(nativeCommandError(input, result?.text ?? "未收到操作结果。"));
+    return JSON.parse(result.text);
+  };
   return {
     readResumeImage,
-    act: async (input: unknown) => {
-      const response = await ctx.remote.commands.execute(
-        sessionId,
-        `/resume-grill ${JSON.stringify({ ...(input as object), ...(surface ? { surface } : {}) })}`,
-        [],
-      );
-      if (!response.ok) throw new Error(nativeCommandError(input, response.error.message));
-      const result = response.value?.result;
-      if (!result || result.kind !== "success")
-        throw new Error(nativeCommandError(input, result?.text ?? "未收到操作结果。"));
-      return JSON.parse(result.text);
-    },
+    act,
+    readBossProgress: () => act({ action: "boss-autopilot-tick" }),
     ask: async (text: string) => {
       // A main panel unmounts the chat view. Retain and open its session while
       // submitting, rather than borrowing a scope that may be retiring.

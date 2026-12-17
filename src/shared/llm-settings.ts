@@ -1,10 +1,28 @@
+// Empty model fields in older saved configurations still resolve to their original defaults.
 export const llmPresets = {
-  deepseek: { baseUrl: "https://api.deepseek.com/v1", model: "deepseek-chat", requiresApiKey: true },
+  deepseek: { baseUrl: "https://api.deepseek.com/v1", model: "deepseek-flash", requiresApiKey: true },
+  dashscope: { baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus", requiresApiKey: true },
   openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-4o-mini", requiresApiKey: true },
   ollama: { baseUrl: "http://127.0.0.1:11434/v1", model: "qwen2.5:14b", requiresApiKey: false },
   custom: { baseUrl: "", model: "", requiresApiKey: true },
 } as const;
 export type LlmProviderKind = keyof typeof llmPresets;
+export const llmProviderKinds = Object.keys(llmPresets) as LlmProviderKind[];
+export const llmModelPresets = [
+  { provider: "deepseek", model: llmPresets.deepseek.model, label: "DeepSeek V4.1 Flash · 2026.10" },
+  { provider: "deepseek", model: "deepseek-v4-pro", label: "DeepSeek V4 Pro · 2026.08" },
+  { provider: "dashscope", model: "qwen4-35b-a3b", label: "百炼 Qwen4 35B-A3B · 2026.12" },
+  { provider: "dashscope", model: "qwen4-max", label: "百炼 Qwen4 Max · 2026.11" },
+  { provider: "openai", model: "gpt-6.2-sol", label: "OpenAI GPT-6.2 Sol · 2026.11" },
+  { provider: "openai", model: "gpt-6.2-astra", label: "OpenAI GPT-6.2 Astra · 2026.11" },
+  { provider: "ollama", model: "qwen4:35b-a3b", label: "本机 Qwen4 35B-A3B · 2026.12 · 下载约 37 GB" },
+  { provider: "ollama", model: "granite4.2:3b", label: "本机 Granite 4.2 3B · 2026.08 · 下载约 2.2 GB" },
+] as const satisfies ReadonlyArray<{ provider: LlmProviderKind; model: string; label: string }>;
+
+export function matchingModelPreset(endpoint: ReturnType<typeof llmEndpoint>) {
+  return llmModelPresets.find(preset => endpoint?.provider === preset.provider &&
+    endpoint.model === preset.model && endpoint.baseUrl === llmPresets[preset.provider].baseUrl);
+}
 export type LlmSettings = {
   enabled: boolean; provider: LlmProviderKind; baseUrl: string; model: string; redactPii: boolean; timeoutMs: number;
 };
