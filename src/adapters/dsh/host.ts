@@ -323,7 +323,7 @@ export async function apply(ctx: Context, config: any) {
   const mail = active.includes("mail")
     ? await nativeMail(ctx, config)
     : undefined;
-  if (typeof (ctx as any).settings.configure === "function")
+  if (typeof (ctx as any).settings?.configure === "function")
     ctx.effect(() => (ctx as any).settings.configure({ auto: false }));
   const llm = await nativeLlm(ctx, config);
   const workspace = new Workspace(store, mail?.send, mail?.enabled, active, llm.provider);

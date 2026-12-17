@@ -1,6 +1,7 @@
 import Schema from "@deepseek-ai/schemastery";
 import { z } from "zod";
 import {
+  defaultMailSettings,
   mailCredentialRef,
   smtpEndpoint,
   type MailSettings,
@@ -22,8 +23,17 @@ export const mailSettingsInput = z.object({
 }).refine((value) => !!smtpEndpoint(value), "自定义 SMTP 需要服务器、端口和加密方式。");
 /** Native credentials are resolved on use and never copied to plugin data or tool results. */
 export async function nativeMail(ctx: any, entryConfig?: any) {
-  const scope =
-    typeof ctx.settings.register === "function"
+  const readEntry = () => {
+    const raw = { ...defaultMailSettings };
+    for (const key of Object.keys(raw) as (keyof MailSettings)[]) {
+      const field = entryConfig?.[key];
+      const value = typeof field?.get === "function" ? field.get() : field;
+      if (value !== undefined) Object.assign(raw, { [key]: value });
+    }
+    return raw;
+  };
+  const registered =
+    !entryConfig && typeof ctx.settings?.register === "function"
       ? ctx.settings.register(
           "resume-grill",
           Schema.object({
@@ -41,26 +51,25 @@ export async function nativeMail(ctx: any, entryConfig?: any) {
             },
           },
         )
-      : {
-          get: () =>
-            mailSettingsInput.parse(
-              Object.fromEntries(
-                ["address", "provider", "enabled", "host", "port", "security"].map((key) => [
-                  key,
-                  entryConfig[key]?.get
-                    ? entryConfig[key].get()
-                    : entryConfig[key],
-                ]),
-              ),
-            ),
-          watch: (fn: any) => ctx.on("app-boot/config-reload", fn),
-        };
+      : undefined;
+  const safeSettings = (): MailSettings | undefined => {
+    if (registered) return registered.get();
+    const parsed = mailSettingsInput.safeParse(readEntry());
+    return parsed.success ? parsed.data : undefined;
+  };
+  const requireSettings = (): MailSettings =>
+    registered ? registered.get() : mailSettingsInput.parse(readEntry());
   let readyRef = "",
     configured = false,
     generation = 0;
   const refresh = async () => {
     const turn = ++generation,
-      settings: MailSettings = scope.get();
+      settings = safeSettings();
+    if (!settings) {
+      readyRef = "";
+      configured = false;
+      return;
+    }
     const ref = mailCredentialRef(settings.address, settings.provider, settings);
     try {
       const info = await ctx.credentials.describe(ref);
@@ -74,10 +83,12 @@ export async function nativeMail(ctx: any, entryConfig?: any) {
     }
   };
   await refresh();
-  ctx.effect(() => scope.watch(refresh));
+  ctx.effect(() =>
+    registered ? registered.watch(refresh) : ctx.on("app-boot/config-reload", refresh),
+  );
   ctx.effect(() => ctx.on("credentials/reference-updated", refresh));
   const config = async () => {
-    const settings: MailSettings = scope.get();
+    const settings = requireSettings();
     if (!settings.address) return smtpEnvironmentConfig();
     const hit = await ctx.credentials.resolve(
       mailCredentialRef(settings.address, settings.provider, settings),
@@ -91,7 +102,8 @@ export async function nativeMail(ctx: any, entryConfig?: any) {
     send: smtpSender(config),
     refresh,
     enabled: () => {
-      const settings: MailSettings = scope.get();
+      const settings = safeSettings();
+      if (!settings) return false;
       if (!settings.address)
         return process.env.RESUME_ALLOW_SEND === "1" && smtpConfigured();
       return (

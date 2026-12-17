@@ -252,7 +252,10 @@ try {
   assert.deepEqual(errors, []);
   await page.setViewportSize({ width: 1440, height: 1050 });
   await page
-    .getByRole("button", { name: "打开实际 PDF 附件", exact: true })
+    .getByRole("button", {
+      name: `打开附件 ${revised.attachmentName ?? "resume.pdf"}`,
+      exact: true,
+    })
     .click();
   await page.locator("canvas").first().waitFor({ timeout: 20000 });
   await page.screenshot({
@@ -308,7 +311,7 @@ try {
   await workbench
     .locator("article")
     .filter({ hasText: "侧栏上传.txt" })
-    .getByRole("button", { name: "查看 / 修改简历", exact: true })
+    .getByRole("button", { name: "编辑与检查", exact: true })
     .click();
   await workbench.getByLabel("简历正文", { exact: true }).waitFor();
   assert.match(
@@ -366,7 +369,7 @@ try {
   await workbench.getByText("回收站为空。", { exact: true }).waitFor();
   await workbench.getByLabel("简历范围", { exact: true }).selectOption("all");
   await copyRow
-    .getByRole("button", { name: "查看 / 修改简历", exact: true })
+    .getByRole("button", { name: "编辑与检查", exact: true })
     .waitFor();
   await workbench
     .getByRole("button", { name: "新建简历", exact: true })

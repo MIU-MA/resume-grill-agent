@@ -6,6 +6,7 @@ import { CareerReadResult } from "./CareerBrowser.js";
 import { nativeCommandError, nativeControls, type ReadResumeImage, type ReadBossProgress } from "./controls.js";
 import { liveBossRun } from "../../domain/boss-strategy.js";
 import { watchBossProgress } from "./boss-progress.js";
+import { bossChatIntent } from "./boss-chat-intent.js";
 import { notifyWorkspaceChanged, onWorkspaceChanged } from "./updates.js";
 import { ResumeDocument } from "./ResumeDocument.js";
 import { BossWorkbench } from "./BossWorkbench.js";
@@ -662,15 +663,19 @@ export function Card(props: Props) {
       </p>
     );
   const identity =
-    meta.kind === "review"
-      ? (meta.proposal?.id ?? `${meta.resumeId}:${meta.jobId}`)
-      : meta.kind === "application"
-        ? meta.application.id
-        : meta.kind === "goal"
-          ? meta.goal.id
-          : meta.kind === "batch"
-            ? meta.batch.id
-            : "workspace";
+    meta.kind === "boss"
+      ? `boss:${meta.groupFocus ?? meta.deliveryFocus ?? "workbench"}`
+      : meta.kind === "review"
+        ? (meta.proposal?.id ?? `${meta.resumeId}:${meta.jobId}`)
+        : meta.kind === "application"
+          ? meta.application.id
+          : meta.kind === "goal"
+            ? meta.goal.id
+            : meta.kind === "batch"
+              ? meta.batch.id
+              : meta.kind === "workspace" && meta.careerRead && "id" in meta.careerRead
+                ? `career:${meta.careerRead.id}`
+                : "workspace";
   return (
     <NativeCard
       key={identity}
@@ -705,7 +710,7 @@ export function TurnCards(props: any) {
     </>
   );
 }
-function Summary({ block }: any) {
+export function Summary({ block }: any) {
   const view = block?.meta?.resumeGrill;
   if (block?.isError) return <span>求职操作未完成，展开调用查看原因。</span>;
   return (
@@ -714,13 +719,31 @@ function Summary({ block }: any) {
     </span>
   );
 }
-function CommandSummary({ node }: any) {
+export function CommandSummary({ node }: any) {
+  const raw = typeof node?.args === "string" ? node.args.trim() : "";
+  const bossIntent = raw ? bossChatIntent(raw) : undefined;
+  if (bossIntent) {
+    if (!node.outcome) return <span>正在处理 BOSS 投递指令…</span>;
+    if (node.outcome.kind === "error")
+      return (
+        <p role="alert">
+          求职操作未完成：{node.outcome.text ?? "未收到操作结果。"}
+        </p>
+      );
+    return (
+      <p style={{ whiteSpace: "pre-wrap" }}>
+        {node.outcome.text || "求职操作已完成。"}
+      </p>
+    );
+  }
   let input: any;
   try {
-    input = JSON.parse(node.args ?? "{}");
+    input = raw ? JSON.parse(raw) : { action: "workspace" };
   } catch {
     return <span>求职操作参数无效。</span>;
   }
+  if (!input || typeof input !== "object" || Array.isArray(input))
+    return <span>求职操作参数无效。</span>;
   if (input.action === "boss-autopilot-tick" || input.action === "boss-autopilot-progress") return null;
   if (input.action === "restore" && node.outcome?.kind === "success")
     return null;
@@ -742,24 +765,39 @@ function CommandSummary({ node }: any) {
     </p>
   );
 }
+export const cardToolNames = [
+  "read_recruiting_site",
+  "read_job_detail",
+  "list_workspace",
+  "save_search_goal",
+  "discover_jobs",
+  "goal_candidates",
+  "import_resume",
+  "add_job",
+  "review_context",
+  "propose_resume_changes",
+  "prepare_application",
+  "preview_application",
+  "revise_application",
+  "prepare_application_batch",
+  "boss_autopilot_status",
+  "boss_pause_autopilot",
+  "boss_status",
+  "boss_search",
+  "boss_read_jobs",
+  "boss_read_detail",
+  "boss_delivery_status",
+  "boss_pause_delivery",
+  "boss_prepare_delivery",
+  "boss_shortlist",
+  "boss_prepare_group",
+  "boss_group_status",
+  "boss_pause_group",
+] as const;
 export function apply(ctx: any) {
   registerWorkbench(ctx, NativeCard);
-  const tools = [
-    "read_recruiting_site",
-    "read_job_detail",
-    "list_workspace",
-    "save_search_goal",
-    "discover_jobs",
-    "goal_candidates",
-    "review_context",
-    "propose_resume_changes",
-    "prepare_application",
-    "preview_application",
-    "revise_application",
-    "prepare_application_batch",
-  ];
   const controls = (sessionId: string) => nativeControls(ctx, sessionId);
-  for (const tool of tools)
+  for (const tool of cardToolNames)
     ctx.slots.inject("tool.call.toolview", () =>
       ctx.slots.register(
         { name: "tool.call.toolview", key: `resume_grill_${tool}` },

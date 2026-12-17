@@ -191,7 +191,7 @@ try {
     .click();
   await page.getByText("简历与邮件已准备", { exact: true }).waitFor();
   await page
-    .getByText("尚无明确招聘邮箱；需核对投递渠道，不猜测邮箱。", {
+    .getByText("尚无明确招聘邮箱，请核对投递渠道。", {
       exact: true,
     })
     .waitFor();

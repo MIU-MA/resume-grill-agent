@@ -133,3 +133,46 @@ test("桌面版 volatile Config 与主会话选择可用，侧栏恢复只执行
     surface: "workbench",
   });
 });
+
+test("volatile 入口配置优先于 settings.register，未填完的自定义 SMTP 不阻断启动但禁止发信", async () => {
+  let reload!: () => Promise<void>;
+  const secrets = new Map<string, string>();
+  const config: any = {
+    ...NativeConfig({ provider: "custom", host: "", enabled: true }),
+    address: "candidate@example.com",
+  };
+  const mail = await nativeMail(
+    {
+      settings: {
+        register: () => assert.fail("entry config must take precedence over settings.register"),
+      },
+      credentials: {
+        describe: async (ref: string) => ({ configured: secrets.has(ref) }),
+        resolve: async (ref: string) =>
+          secrets.has(ref) ? { value: secrets.get(ref) } : undefined,
+      },
+      on: (event: string, fn: () => Promise<void>) => {
+        if (event === "app-boot/config-reload") reload = fn;
+        return () => {};
+      },
+      effect: (fn: () => unknown) => fn(),
+    },
+    config,
+  );
+  assert.equal(mail.enabled(), false);
+  await assert.rejects(mail.verify(), /自定义 SMTP 需要服务器、端口和加密方式/);
+
+  config.host = "smtp.example.com";
+  config.port = 587;
+  config.security = "starttls";
+  secrets.set(
+    mailCredentialRef("candidate@example.com", "custom", {
+      host: "smtp.example.com",
+      port: 587,
+      security: "starttls",
+    }),
+    "fake-custom-code",
+  );
+  await reload();
+  assert.equal(mail.enabled(), true);
+});

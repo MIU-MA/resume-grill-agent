@@ -5,9 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { setImmediate } from "node:timers/promises";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { BossConversation, bossChatIntent } from "../../src/adapters/dsh/boss-conversation.js";
+import { apply as applyClient, Card, cardToolNames, CommandSummary } from "../../src/adapters/dsh/client.js";
 import { mount } from "../../src/adapters/dsh/host.js";
 import { bossView } from "../../src/adapters/dsh/views.js";
+import { operations } from "../../src/core/operations.js";
 import { Boss } from "../../src/core/boss.js";
 import { BossAutopilot } from "../../src/core/boss-autopilot.js";
 import { Workspace } from "../../src/core/workspace.js";
@@ -235,4 +239,121 @@ test("明确列出多个方向可共用本轮限定条件，分方向城市或�
     "去 BOSS 投前端开发、先别真正启动","去 BOSS 投前端开发、全栈开发吗"]) {
     assert.notEqual(bossChatIntent(command)?.action,"start");
   }
+});
+
+test("DSH 命令摘要与工具摘要覆盖自然语言 BOSS 指令、全部核对卡工具与卡片身份键", async (t) => {
+  (globalThis as any).__NATIVE_CSS__ ??= "";
+  const renderCommand = (node: unknown) =>
+    renderToStaticMarkup(createElement(CommandSummary, { node }));
+
+  assert.match(renderCommand({ args: "用现有简历帮我投上海的前端岗位" }), /正在处理 BOSS 投递指令/);
+  const report = "已完成 · 前端（上海）\n跳过 2 个 · 地点不符\n已投 · 示例公司 / 前端开发：匹配";
+  const successHtml = renderCommand({
+    args: "用现有简历帮我投上海的前端岗位",
+    outcome: { kind: "success", text: report },
+  });
+  assert.match(successHtml, /white-space:pre-wrap/);
+  assert.match(successHtml, /跳过 2 个 · 地点不符/);
+  assert.doesNotMatch(successHtml, /参数无效/);
+
+  assert.match(
+    renderCommand({
+      args: "去 BOSS 投前端开发，只考虑每周到岗四天的岗位",
+      outcome: { kind: "success", text: "请明确这轮要投的岗位和条件" },
+    }),
+    /请明确这轮要投的岗位和条件/,
+  );
+  assert.match(
+    renderCommand({
+      args: "查看 BOSS 投递进度",
+      outcome: { kind: "error", text: "请先打开并连接 BOSS 浏览器。" },
+    }),
+    /role="alert".*求职操作未完成：请先打开并连接 BOSS 浏览器。/,
+  );
+
+  assert.equal(renderCommand({ args: "", outcome: { kind: "success", text: '{"kind":"workspace"}' } }), "<p>求职资料已更新。</p>");
+  assert.match(
+    renderCommand({
+      args: JSON.stringify({ action: "prepare" }),
+      outcome: { kind: "success", text: JSON.stringify({ kind: "application", application: { status: "prepared" } }) },
+    }),
+    /投递记录已更新：待确认，未发送/,
+  );
+  assert.equal(renderCommand({ args: JSON.stringify({ action: "boss-autopilot-tick" }), outcome: { kind: "success", text: "{}" } }), "");
+  assert.equal(renderCommand({ args: JSON.stringify({ action: "restore" }), outcome: { kind: "success", text: "{}" } }), "");
+  assert.equal(renderCommand({ args: JSON.stringify({ action: "workspace", surface: "workbench" }), outcome: { kind: "success", text: "{}" } }), "");
+  assert.match(renderCommand({ args: "随意非JSON参数", outcome: { kind: "error", text: "Unexpected token" } }), /求职操作参数无效/);
+
+  const registeredSlots: Array<{ name: string; key?: string; id?: string }> = [];
+  applyClient({
+    effect: (fn: () => unknown) => fn(),
+    sessions: {
+      list: { getSnapshot: () => ({ byId: {} }), subscribe: () => () => {} },
+      retainAgentScope: () => () => {},
+    },
+    remote: { $on: () => () => {}, credentials: {}, commands: {}, workspaceFiles: {} },
+    configForms: { get: () => ({ subscribe: () => () => {}, getSnapshot: () => ({ status: "loading", writable: false }), mutate: async () => false }) },
+    layout: { closeRightbar() {}, selectPanel() {} },
+    fileUpload: { upload: async () => ({ ok: false, error: { message: "unused" } }) },
+    sidebarRight: { openResource() {}, openTab() {} },
+    sidebarRightTabs: { register: () => () => {} },
+    slots: {
+      inject: (_name: string, register: () => unknown) => register(),
+      register: (spec: { name: string; key?: string; id?: string }) => {
+        registeredSlots.push(spec);
+        return () => {};
+      },
+    },
+  });
+  const toolViewKeys = new Set(
+    registeredSlots.filter((item) => item.name === "tool.call.toolview").map((item) => item.key),
+  );
+  const directory = await mkdtemp(join(tmpdir(), "dsh-client-tools-"));
+  const store = new Store(directory);
+  t.after(async () => {
+    store.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  const workspace = new Workspace(store);
+  const cardless = new Set([
+    "hr_screen",
+    "save_resume_version",
+    "execute_application",
+    "application_history",
+    "start_form_run",
+    "plan_form_fill",
+    "verify_form_fill",
+    "application_form_context",
+  ]);
+  const expectedTools = operations(workspace)
+    .map((op) => op.name)
+    .filter((name) => !cardless.has(name));
+  assert.equal(cardToolNames.length, 27);
+  assert.deepEqual(new Set(cardToolNames), new Set(expectedTools));
+  assert.deepEqual(toolViewKeys, new Set(expectedTools.map((name) => `resume_grill_${name}`)));
+
+  const bossCard = Card({
+    callId: "call-boss",
+    block: { meta: { resumeGrill: { ...bossView(workspace), groupFocus: "group-1" } } },
+    act: async () => null,
+    ask: async () => undefined,
+    openFile() {},
+  });
+  assert.equal(bossCard.key, "boss:group-1");
+  const careerCard = Card({
+    callId: "call-career",
+    block: {
+      meta: {
+        resumeGrill: {
+          v: 1,
+          kind: "workspace",
+          careerRead: { id: "job-42", company: "示例", role: "前端", jd: "React", sourceUrl: "https://example.com" },
+        },
+      },
+    },
+    act: async () => null,
+    ask: async () => undefined,
+    openFile() {},
+  });
+  assert.equal(careerCard.key, "career:job-42");
 });
