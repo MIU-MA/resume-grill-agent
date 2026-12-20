@@ -550,9 +550,9 @@ try {
       query: "Go 开发",
       state: "ready",
       jobs: [
-        { title: "Go 开发", company: "演示软件", salary: "18-25K", url: "https://www.zhipin.com/job_detail/demo.html" },
-        { title: "后端开发实习", company: "演示科技", salary: "200-300 元/天", url: "https://www.zhipin.com/job_detail/demo2.html" },
-        { title: "后端工程师", company: "演示数据", salary: "20-30K", url: "https://www.zhipin.com/job_detail/demo3.html" },
+        { title: "Go 开发", company: "演示软件", salary: "18-25K", description: "开发 Go API", url: "https://www.zhipin.com/job_detail/demo.html" },
+        { title: "后端开发实习", company: "演示科技", salary: "200-300 元/天", description: "参与后端开发", url: "https://www.zhipin.com/job_detail/demo2.html" },
+        { title: "后端工程师", company: "演示数据", salary: "20-30K", description: "负责服务端工程", url: "https://www.zhipin.com/job_detail/demo3.html" },
       ],
     });
     const deliveryId = "10000000-0000-4000-8000-000000000011";
