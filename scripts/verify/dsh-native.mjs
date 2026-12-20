@@ -364,8 +364,11 @@ try {
     .getByRole("button", { name: "撤销删除", exact: true })
     .click();
   await copyRow.getByRole("button", { name: "删除", exact: true }).click();
+  await workbench.getByLabel("查找简历", { exact: true }).fill("");
   await workbench.getByLabel("简历范围", { exact: true }).selectOption("trash");
   await copyRow.getByRole("button", { name: "恢复简历", exact: true }).click();
+  await workbench.getByLabel("查找简历", { exact: true }).fill("");
+  await workbench.getByLabel("简历范围", { exact: true }).selectOption("trash");
   await workbench.getByText("回收站为空。", { exact: true }).waitFor();
   await workbench.getByLabel("简历范围", { exact: true }).selectOption("all");
   await copyRow
@@ -397,7 +400,7 @@ try {
     .getByRole("button", { name: "管理简历库", exact: true })
     .click();
   await workbench.getByRole("button", { name: "招聘官网", exact: true }).click();
-  await workbench.getByText("Go 开发", { exact: true }).waitFor();
+  await workbench.getByText("Go 开发", { exact: true }).first().waitFor();
   await workbench
     .getByLabel("官网岗位关键词", { exact: true })
     .fill("数据分析");
@@ -485,6 +488,9 @@ try {
   const full = page
     .locator('[data-global-panel="true"]')
     .getByRole("region", { name: "Resume Grill", exact: true });
+  const backToList = full.getByRole("button", { name: "返回清单", exact: true });
+  if (await backToList.isVisible().catch(() => false)) await backToList.click();
+  await full.getByRole("button", { name: "总览", exact: true }).click();
   const portrait = full.getByRole("img", { name: "像素风 DS 娘" });
   await portrait.waitFor();
   assert.equal(await portrait.evaluate((image) => image.decode().then(() => image.naturalWidth)), 256);
@@ -673,12 +679,22 @@ try {
     2,
     "点击生成建议必须实际通过宿主工具保存并刷新卡片",
   );
-  await full
-    .getByLabel("岗位 JD", { exact: true })
-    .fill("演示公司招聘 Go 开发，负责 Go API 开发与测试，以及接口联调。");
-  await full
-    .getByRole("button", { name: "更新 JD，重新匹配", exact: true })
-    .click();
+  const jdEditors = full.getByLabel("岗位 JD", { exact: true });
+  const revisedJd = "演示公司招聘 Go 开发，负责 Go API 开发与测试，以及接口联调。";
+  let updatedJd = false;
+  for (let index = 0; index < await jdEditors.count(); index++) {
+    const editor = jdEditors.nth(index);
+    if (!(await editor.isEditable().catch(() => false))) continue;
+    await editor.fill(revisedJd);
+    await page.waitForTimeout(100);
+    const button = editor.locator("xpath=ancestor::section[1]").getByRole("button", { name: /更新 JD/ });
+    if (await button.isEnabled().catch(() => false)) {
+      await button.click();
+      updatedJd = true;
+      break;
+    }
+  }
+  assert.equal(updatedJd, true, "当前 DSH 卡片未启用 JD 更新按钮");
   for (let i = 0; i < 150 && store.list("proposal").length < 3; i++)
     await new Promise((done) => setTimeout(done, 100));
   await full.getByLabel("接受这条修改", { exact: true }).waitFor();
