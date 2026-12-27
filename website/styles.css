@@ -320,6 +320,10 @@ button:focus-visible {
   letter-spacing: -0.01em;
 }
 
+.brand-name span {
+  color: color-mix(in srgb, var(--rg-blue) 72%, var(--text-primary));
+}
+
 .version-tag {
   font-family: var(--font-mono);
   font-size: 12px;
@@ -415,29 +419,26 @@ button:focus-visible {
   margin-bottom: 22px;
 }
 
-.tech-badges {
+.web-edition {
   display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 2px 0 0;
+  border-top: 1px dashed var(--border-strong);
+  font-size: 15px;
 }
 
-.px-badge {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  padding: 3px 8px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border-base);
+.web-edition p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.65;
   color: var(--text-secondary);
 }
 
-.px-badge-link {
-  border-color: var(--border-strong);
-  font-weight: 600;
-  text-decoration: none !important;
-}
-
-.px-badge-link:hover {
-  background: var(--rg-tint);
+.web-edition .rg-btn {
+  flex: none;
+  color: var(--text-primary);
 }
 
 /* 工作台微缩卡片（还原插件原生界面语言） */
@@ -974,6 +975,7 @@ button:focus-visible {
 .security-card p {
   margin: 0;
   font-size: 14px;
+  overflow-wrap: anywhere;
   color: var(--text-secondary);
 }
 
@@ -1291,6 +1293,10 @@ button:focus-visible {
 /* ==========================================================================
    响应式布局
    ========================================================================== */
+@media (max-width: 1160px) {
+  .site-nav { display: none; }
+}
+
 @media (max-width: 980px) {
   .hero-layout {
     grid-template-columns: 1fr;
@@ -1303,10 +1309,19 @@ button:focus-visible {
 }
 
 @media (max-width: 680px) {
-  .site-nav,
-  .header-dl-btn {
+  .wide-break,
+  .version-tag,
+  .header-actions a {
     display: none;
   }
+
+  .hero { padding-block: 28px; }
+  .brand-name { font-size: 16px; }
+  .brand-link { gap: 6px; }
+  .hero-intro h1 { text-wrap: balance; }
+  .web-edition { flex-wrap: wrap; gap: 10px; }
+  .hero-cta-row > a:last-child { display: none; }
+  .hero-cta-row .rg-btn { flex: auto; padding-inline: 10px; }
 
   .wb-banner {
     grid-template-columns: minmax(0, 1fr) 118px;
