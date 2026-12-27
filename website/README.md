@@ -1,22 +1,24 @@
-# Resume Grill 官网
+# Resume Grill 静态展示页
 
-本目录存放 **Resume Grill** 的像素风展示与宣传官网，采用零构建依赖的纯静态结构（HTML + CSS + Vanilla JS），视觉语言与插件工作台保持一致，明暗主题默认跟随用户浏览器设置（`prefers-color-scheme`）。
+直接用浏览器打开 `website/index.html`。页面只依赖同目录的 `styles.css`、`app.js` 和 `assets/`，不需要启动 DSH、面板或构建服务。静态托管时发布整个 `website/` 目录。
 
-## 目录结构
+## 核对展示内容
 
-- `index.html`：官网主页面（工作台总览看板、六大模块、真实界面预览、四步求职闭环、本机隐私与人工确认、安装与 MCP 说明）
-- `styles.css`：像素风样式表（零圆角、硬边偏移阴影、像素网格舞台、默认跟随系统深浅色并支持手动切换）
-- `app.js`：主题切换、工作台截图切换与放大预览、安装标签页与代码一键复制
-- `assets/`：像素风 DS 娘立绘、插件图标与工作台实机截图
+- 页面展示的是 DSH 原生插件。独立网页版使用单独链接，MCP 与本机面板有各自的接入说明。
+- 截图来自在隔离的 DSH Web Profile 中安装的 [v0.4.20 源码版本](https://github.com/MIU-MA/resume-grill-agent/tree/5057df66636eb5784d54a723e378812d0d02a144)。简历、联系人、岗位、跟进和模型回复均为演示数据，未联系招聘方。更新截图时请使用空白测试目录和虚构资料。
+- 按 [工作台入口](../src/adapters/dsh/workbench.tsx) 和 [求职总览](../src/adapters/dsh/WorkspaceOverview.tsx) 核对六个默认页签和五项统计。停用模块会改变入口和统计项。核对 [BOSS](../docs/boss.md)、[DSH](../docs/dsh.md) 和 [MCP](../docs/mcp.md) 的操作说明及授权要求。
+- `assets/screenshots/` 包括首屏局部截图、六张工作台全图和十张操作细节图。替换时同步核对图片尺寸、替代文字、图注和放大链接。细节图的 `data-width`、`data-height` 使用原图像素尺寸。
+- 核对 [GitHub Releases](https://github.com/MIU-MA/resume-grill-agent/releases/latest) 和页面截图的版本。当前列出的 v0.4.18 发布包使用正文粘贴表单，v0.4.20 提供分项编辑与八套模板。发布新版后同步更新下载旁的说明、DSH 安装步骤、示例包名和源码链接。
 
-## 本地预览
+## 离线回归检查
 
-直接用浏览器打开 `website/index.html`，或在项目根目录运行静态服务：
+在仓库根目录安装项目依赖后，可在已获授权的环境中运行 `node scripts/verify/website.mjs`。它使用本机 Chromium 打开静态文件，检查版本、页签、图片、窄屏布局、键盘导航、主题、复制和禁用脚本的回退行为。测试模拟剪贴板，不启动 DSH 或访问外站。
 
-```bash
-npx serve website -l 4320
+使用本机 Edge 时可在 PowerShell 中运行
+
+```powershell
+$env:RESUME_TEST_BROWSER = "msedge"
+node scripts/verify/website.mjs
 ```
 
-## 静态托管
-
-将 GitHub Pages、Cloudflare Pages 或 Vercel 的发布目录指向 `website` 即可直接上线；该目录不在 `package.json` 的 `files` 列表中，不会混入 `.tgz` 插件包。
+在完成 [DSH 实机验证准备](../docs/dsh.md) 并获授权后，`npm run verify:dsh` 还会用隔离环境中实际渲染的工作台，对照展示页的页签顺序和首图统计说明。

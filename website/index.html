@@ -1,26 +1,30 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light dark" />
   <title>Resume Grill Agent · DSH 求职插件与 MCP 服务</title>
+  <meta name="description" content="用 Resume Grill Agent 在 DSH 中找岗位、按职位要求改简历、准备面试和跟进投递。查看实机截图、下载插件或接入 MCP。" />
   <link rel="canonical" href="https://resume.miuma.top/" />
-  <meta
-    name="description"
-    content="下载 Resume Grill Agent，在 DSH 中找岗位、按职位要求修改简历、准备面试和跟进投递。支持 MCP，简历和记录保存在本机。"
-  />
-  <meta property="og:title" content="Resume Grill Agent · DSH 求职插件与 MCP 服务" />
-  <meta
-    property="og:description"
-    content="在工作台里找岗位、按 JD 修改简历、准备投递，简历和记录保存在本机 SQLite，也提供 MCP 接口。"
-  />
-  <meta property="og:image" content="assets/screenshots/dsh-overview.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://resume.miuma.top/" />
+  <meta property="og:title" content="Resume Grill Agent · DSH 求职插件" />
+  <meta property="og:description" content="把岗位要求、简历版本和投递进度放在同一个工作台里。" />
+  <meta property="og:image" content="https://resume.miuma.top/assets/screenshots/dsh-overview.png" />
+  <meta property="og:image:alt" content="Resume Grill 在 DSH 中的求职总览" />
   <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+  <script>
+    // 在首帧前应用已保存的主题。其余交互在页面解析后启用。
+    try {
+      const mode = localStorage.getItem("rg-theme-mode");
+      if (mode === "light" || mode === "dark") document.documentElement.dataset.theme = mode;
+    } catch {}
+  </script>
   <link rel="stylesheet" href="styles.css" />
+  <script src="app.js" defer></script>
 </head>
-<body>
-  <!-- 原生 12x12 crispEdges 像素图标库（源自 src/adapters/dsh/PixelIcon.tsx 及工具图标） -->
+<body id="top">
   <svg xmlns="http://www.w3.org/2000/svg" style="display:none" aria-hidden="true">
     <symbol id="px-overview" viewBox="0 0 12 12" shape-rendering="crispEdges">
       <path fill="currentColor" fill-rule="evenodd" d="M1 1h4v4H1zm6 0h4v4H7zM1 7h4v4H1zm6 0h4v4H7z" />
@@ -40,20 +44,8 @@
     <symbol id="px-history" viewBox="0 0 12 12" shape-rendering="crispEdges">
       <path fill="currentColor" fill-rule="evenodd" d="M2 1h8v10H2zm1 1v8h6V2zm1 2h4v1H4zm0 2h4v1H4zm0 2h3v1H4z" />
     </symbol>
-    <symbol id="px-refresh" viewBox="0 0 12 12" shape-rendering="crispEdges">
-      <path fill="currentColor" fill-rule="evenodd" d="M3 2h5v1h2V1h1v5H6V5h3V4H8V3H3v1H2v2H1V4h1V3h1zm8 4v2h-1v1H9v1H4V9H2v2H1V6h5v1H3v1h1v1h5V8h1V6z" />
-    </symbol>
-    <symbol id="px-upload" viewBox="0 0 12 12" shape-rendering="crispEdges">
-      <path fill="currentColor" fill-rule="evenodd" d="M5 1h2v1h1v1h1v1h1v1H7v4H5V5H2V4h1V3h1V2h1zM1 8h1v2h8V8h1v3H1z" />
-    </symbol>
     <symbol id="px-form" viewBox="0 0 12 12" shape-rendering="crispEdges">
       <path fill="currentColor" fill-rule="evenodd" d="M1 1h10v10H1zm1 2v7h8V3zm1 1h2v1H3zm3 0h3v1H6zM3 6h6v1H3zm0 2h4v1H3z" />
-    </symbol>
-    <symbol id="px-shield" viewBox="0 0 12 12" shape-rendering="crispEdges">
-      <path fill="currentColor" fill-rule="evenodd" d="M5 1h2v1h3v4H9v2H8v2H7v1H5v-1H4V8H3V6H2V2h3zm0 2H3v3h1v2h1v1h2V8h1V6h1V3H7V2H5zm0 2h2v2H5z" />
-    </symbol>
-    <symbol id="px-lock" viewBox="0 0 12 12" shape-rendering="crispEdges">
-      <path fill="currentColor" fill-rule="evenodd" d="M4 1h4v1h1v3h1v6H2V5h1V2h1zm0 1v3h4V2zm1 5v2h2V7z" />
     </symbol>
     <symbol id="px-copy" viewBox="0 0 12 12" shape-rendering="crispEdges">
       <path fill="currentColor" fill-rule="evenodd" d="M4 1h7v7H9V3H4V1zM1 4h7v7H1V4zm1 1v5h5V5H2z" />
@@ -73,588 +65,349 @@
     <symbol id="px-moon" viewBox="0 0 12 12" shape-rendering="crispEdges">
       <path fill="currentColor" d="M5 1h3v1H7v1H6v4h1v1h2V7h1v2H9v1H7v1H4v-1H3V9H2V4h1V2h2V1z" />
     </symbol>
+    <symbol id="px-menu" viewBox="0 0 12 12">
+      <path fill="currentColor" d="M1 2h10v1H1zm0 3.5h10v1H1zM1 9h10v1H1z" />
+    </symbol>
+    <symbol id="px-arrow" viewBox="0 0 12 12">
+      <path fill="currentColor" d="M1 5h7V4H7V3H6V2h2v1h1v1h1v1h1v2h-1v1H9v1H8v1H6V9h1V8h1V7H1z" />
+    </symbol>
+    <symbol id="px-zoom" viewBox="0 0 12 12">
+      <path fill="currentColor" d="M1 1h4v1H2v3H1zm6 0h4v4h-1V2H7zM1 7h1v3h3v1H1zm9 0h1v4H7v-1h3z" />
+    </symbol>
   </svg>
-
-  <!-- 像素底纹网格 -->
-  <div class="bg-pixel-grid" aria-hidden="true"></div>
-
-  <!-- 顶栏导航 -->
+  <a class="skip-link" href="#content">跳到主要内容</a>
   <header class="site-header">
     <div class="container header-inner">
-      <a href="#top" class="brand-link">
-        <img
-          src="assets/ds-chan.webp"
-          width="30"
-          height="30"
-          alt="Resume Grill 的像素 DS 娘图标"
-          class="pixel-img brand-portrait"
-        />
-        <span class="brand-name">Resume Grill <span>Agent</span></span>
-        <span class="version-tag">v0.4.18</span>
+      <a href="#top" class="brand-link" aria-label="Resume Grill Agent 首页">
+        <img src="assets/icon.svg" width="34" height="34" alt="" class="pixel-img" />
+        <span>Resume Grill <b>Agent</b></span>
       </a>
-
-      <nav class="site-nav" aria-label="主导航">
+      <button type="button" id="menu-btn" class="rg-btn icon-btn" aria-label="打开导航" aria-expanded="false" aria-controls="navigation">
+        <svg class="px-icon" width="18" height="18" aria-hidden="true"><use href="#px-menu" /></svg>
+      </button>
+      <nav class="site-nav" id="navigation" aria-label="主导航">
+        <a href="#screens">实机预览</a>
         <a href="#workbench">插件功能</a>
-        <a href="#screens">界面预览</a>
         <a href="#workflow">求职流程</a>
-        <a href="#security">本地与安全</a>
-        <a href="#install">安装与 MCP</a>
+        <a href="#security">数据与授权</a>
+        <a href="#install">安装指南</a>
+        <a class="mobile-link" href="https://github.com/MIU-MA/resume-grill-agent" target="_blank" rel="noopener noreferrer">GitHub 源码 ↗</a>
+        <a class="mobile-link" href="https://github.com/MIU-MA/resume-grill-agent/releases/latest" target="_blank" rel="noopener noreferrer">下载插件 ↗</a>
+        <a class="mobile-link" href="https://resume-grill.vercel.app/" target="_blank" rel="noopener noreferrer">独立网页版 ↗</a>
       </nav>
-
       <div class="header-actions">
-        <button
-          type="button"
-          id="theme-btn"
-          class="rg-btn rg-btn-subtle"
-          title="默认跟随浏览器明暗设置，点击可手动切换"
-        >
-          <svg class="px-icon" width="13" height="13"><use href="#px-theme-auto" id="theme-icon" /></svg>
-          <span id="theme-text">跟随系统</span>
-        </button>
-        <a
-          href="https://github.com/MIU-MA/resume-grill-agent"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="rg-btn"
-        >
-          <svg class="px-icon" width="13" height="13"><use href="#px-github" /></svg>
-          <span>GitHub</span>
+        <details class="theme-picker">
+          <summary class="icon-btn rg-btn" id="theme-btn" aria-label="主题设置，当前跟随系统" title="切换主题">
+            <svg class="px-icon" width="18" height="18" aria-hidden="true"><use href="#px-theme-auto" id="theme-icon" /></svg>
+          </summary>
+          <div class="theme-options" role="group" aria-label="页面主题">
+            <button type="button" data-mode="system" aria-pressed="true"><svg class="px-icon" width="16" height="16" aria-hidden="true"><use href="#px-theme-auto" /></svg>跟随系统</button>
+            <button type="button" data-mode="light" aria-pressed="false"><svg class="px-icon" width="16" height="16" aria-hidden="true"><use href="#px-sun" /></svg>浅色</button>
+            <button type="button" data-mode="dark" aria-pressed="false"><svg class="px-icon" width="16" height="16" aria-hidden="true"><use href="#px-moon" /></svg>深色</button>
+          </div>
+        </details>
+        <a href="https://github.com/MIU-MA/resume-grill-agent" target="_blank" rel="noopener noreferrer" class="rg-btn github-link">
+          <svg class="px-icon" width="16" height="16" aria-hidden="true"><use href="#px-github" /></svg>GitHub
         </a>
-        <a
-          href="https://github.com/MIU-MA/resume-grill-agent/releases/latest"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="rg-btn rg-btn-primary header-dl-btn"
-        >
-          <svg class="px-icon" width="13" height="13"><use href="#px-download" /></svg>
-          <span>下载插件</span>
+        <a href="https://github.com/MIU-MA/resume-grill-agent/releases/latest" target="_blank" rel="noopener noreferrer" class="rg-btn primary">
+          <svg class="px-icon" width="15" height="15" aria-hidden="true"><use href="#px-download" /></svg>下载插件
         </a>
       </div>
     </div>
   </header>
 
-  <main id="top">
-    <!-- 首屏：聚焦 DSH 像素风求职工作台 -->
-    <section class="hero">
+  <main id="content">
+    <section class="hero grid-paper" aria-labelledby="hero-title">
       <div class="container hero-layout">
         <div class="hero-intro">
-          <div class="eyebrow-tag">
-            <span class="px-square"></span>
-            <span>DeepSeek Harness (DSH) 求职插件 · MIT 开源</span>
-          </div>
-
-          <h1>在 DSH 里找岗位、改简历，<br class="wide-break" />跟进每一次投递</h1>
-
-          <p class="hero-desc">
-            让 <strong>Resume Grill Agent</strong> 对照岗位要求检查简历、标出缺少依据的表述，再用投递时的简历练习面试追问。插件通过本机浏览器读取岗位，简历版本和投递记录保存在本机。
-          </p>
-
+          <p class="eyebrow"><span class="pixel-dot"></span>DeepSeek Harness 求职插件</p>
+          <h1 id="hero-title">找岗位，改简历<br /><span>跟进每一次投递</span></h1>
+          <p class="hero-desc">从 DSH 左侧打开 Resume Grill，对照职位描述改简历、模拟 HR 初筛，再跟进官网、BOSS 和邮件投递。</p>
           <div class="hero-cta-row">
-            <a
-              href="https://github.com/MIU-MA/resume-grill-agent/releases/latest"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="rg-btn rg-btn-primary rg-btn-lg"
-            >
-              <svg class="px-icon" width="14" height="14"><use href="#px-download" /></svg>
-              <span>下载 Agent 插件</span>
+            <a href="https://github.com/MIU-MA/resume-grill-agent/releases/latest" class="rg-btn primary large" target="_blank" rel="noopener noreferrer">
+              <svg class="px-icon" width="17" height="17" aria-hidden="true"><use href="#px-download" /></svg>下载 DSH 插件
             </a>
-            <a href="#install" class="rg-btn rg-btn-lg">
-              <span>安装与 MCP</span>
-            </a>
-            <a
-              href="https://github.com/MIU-MA/resume-grill-agent"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="rg-btn rg-btn-subtle rg-btn-lg"
-            >
-              <svg class="px-icon" width="14" height="14"><use href="#px-github" /></svg>
-              <span>插件源码</span>
-            </a>
+            <a href="#install" class="rg-btn large">安装指南 <svg class="px-icon" width="15" height="15" aria-hidden="true"><use href="#px-arrow" /></svg></a>
           </div>
-
-          <aside class="web-edition" aria-label="独立网页版">
-            <div>
-              <strong>Resume Grill · 网页版</strong>
-              <p>无需安装 DSH，打开浏览器就能试用示例简历。网页版与插件各自保存数据，不会自动同步。</p>
-            </div>
-            <a class="rg-btn" href="https://resume-grill.vercel.app/" target="_blank" rel="noopener noreferrer">打开网页版 ↗</a>
-          </aside>
+          <p class="version-note">发布包 <a href="https://github.com/MIU-MA/resume-grill-agent/releases/tag/v0.4.18" target="_blank" rel="noopener noreferrer">v0.4.18</a> 支持粘贴正文。使用八套模板请<a href="#pane-config" data-install="config">打包 v0.4.20 源码</a>。</p>
+          <div class="web-edition">
+            <a href="https://resume-grill.vercel.app/" target="_blank" rel="noopener noreferrer">独立网页版 ↗</a>
+            <small>无需 DSH，资料与插件分开保存。</small>
+          </div>
         </div>
 
-        <!-- 右侧：真实还原插件像素风工作台微缩看板 -->
-        <div class="workbench-preview-card" aria-label="Resume Grill 工作台界面微缩示意">
-          <div class="wb-chrome-head">
-            <div class="wb-title-left">
-              <img src="assets/ds-chan.webp" width="24" height="24" alt="" class="pixel-img wb-mini-avatar" />
-              <strong>Resume Grill</strong>
-            </div>
-            <span class="wb-local-chip">
-              <svg class="px-icon" width="11" height="11"><use href="#px-shield" /></svg>
-              本机存储
-            </span>
-          </div>
-
-          <!-- 还原工作台顶部分页条 -->
-          <div class="wb-mock-nav" aria-hidden="true">
-            <span class="active">
-              <svg class="px-icon" width="11" height="11"><use href="#px-overview" /></svg>总览
-            </span>
-            <span>
-              <svg class="px-icon" width="11" height="11"><use href="#px-resumes" /></svg>简历库
-            </span>
-            <span>
-              <svg class="px-icon" width="11" height="11"><use href="#px-jobs" /></svg>招聘官网
-            </span>
-            <span>
-              <svg class="px-icon" width="11" height="11"><use href="#px-boss" /></svg>BOSS 投递
-            </span>
-            <span>
-              <svg class="px-icon" width="11" height="11"><use href="#px-pending" /></svg>待确认
-            </span>
-            <span>
-              <svg class="px-icon" width="11" height="11"><use href="#px-history" /></svg>投递记录
-            </span>
-          </div>
-
-          <!-- 标志性深蓝像素网格横幅 + 像素 DS 娘立绘（复刻 WorkspaceOverview） -->
-          <div class="wb-banner">
-            <div class="wb-banner-text">
-              <span class="wb-banner-kicker">DSH WORKBENCH</span>
-              <h2>求职总览</h2>
-              <p>左侧工作台与底部「求职快开」双入口同步，对话回答下方直接生成核对卡片。</p>
-            </div>
-            <div class="wb-portrait-stage">
-              <img
-                src="assets/ds-chan.webp"
-                width="176"
-                height="176"
-                alt="Resume Grill 的像素风 DS 娘立绘"
-                class="pixel-img wb-ds-sprite"
-              />
-            </div>
-          </div>
-
-          <!-- 还原工作台五格数字统计条 -->
-          <div class="wb-counts" aria-hidden="true">
-            <div class="wb-count-item">
-              <div class="wb-count-top">
-                <strong>5</strong>
-                <span class="px-tile"><svg class="px-icon" width="12" height="12"><use href="#px-resumes" /></svg></span>
-              </div>
-              <span>简历版本</span>
-            </div>
-            <div class="wb-count-item">
-              <div class="wb-count-top">
-                <strong>12</strong>
-                <span class="px-tile"><svg class="px-icon" width="12" height="12"><use href="#px-jobs" /></svg></span>
-              </div>
-              <span>已保存岗位</span>
-            </div>
-            <div class="wb-count-item">
-              <div class="wb-count-top">
-                <strong>2</strong>
-                <span class="px-tile"><svg class="px-icon" width="12" height="12"><use href="#px-pending" /></svg></span>
-              </div>
-              <span>待确认邮件</span>
-            </div>
-            <div class="wb-count-item">
-              <div class="wb-count-top">
-                <strong>8</strong>
-                <span class="px-tile"><svg class="px-icon" width="12" height="12"><use href="#px-history" /></svg></span>
-              </div>
-              <span>已发送</span>
-            </div>
-            <div class="wb-count-item">
-              <div class="wb-count-top">
-                <strong>6</strong>
-                <span class="px-tile"><svg class="px-icon" width="12" height="12"><use href="#px-boss" /></svg></span>
-              </div>
-              <span>BOSS 已核验</span>
-            </div>
-          </div>
-
-          <!-- 微缩工作流状态条目 -->
-          <div class="wb-mini-rows">
-            <div class="wb-mini-row">
-              <div>
-                <strong>▪ Go 开发 - 岗位版.pdf</strong>
-                <span>按目标 JD 采纳修改并另存单栏 PDF，原始简历保留不变</span>
-              </div>
-              <span class="status-pill" data-tone="info">派生版本</span>
-            </div>
-            <div class="wb-mini-row">
-              <div>
-                <strong>▪ 应聘后端开发 · 邮件与附件已核对</strong>
-                <span>绑定当前预览摘要，等待你在卡片中手动确认发送</span>
-              </div>
-              <span class="status-pill" data-tone="warn">待人工确认</span>
-            </div>
-          </div>
-        </div>
+        <a class="hero-capture" href="assets/screenshots/dsh-overview.png">
+          <img src="assets/screenshots/dsh-hero.png" width="825" height="469" alt="求职总览的简历、已保存岗位、待确认邮件、已发送、BOSS 已核验五项统计" />
+          <span><span>DSH 实机 · v0.4.20 · 演示数据</span><b><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-zoom" /></svg>查看全图</b></span>
+        </a>
       </div>
     </section>
 
-    <!-- 六大核心工作台入口 -->
-    <section id="workbench" class="section section-tinted">
+    <section id="screens" class="section" aria-labelledby="screens-title">
       <div class="container">
-        <div class="section-head">
-          <p class="section-kicker">WORKBENCH MODULES</p>
-          <h2>从整理简历到跟进投递，六个入口都在 DSH 里</h2>
-          <p class="section-sub">
-            默认启用完整工作台能力；也可在 DSH 设置或 Profile 配置中按需停用 <code>boss</code>、<code>mail</code>、<code>website</code> 模块，已存求职资料始终保留。
-          </p>
+        <div class="section-heading">
+          <p class="kicker">WORKSPACE</p>
+          <h2 id="screens-title">DSH 工作台实机预览</h2>
         </div>
-
-        <div class="feature-grid">
-          <article class="feature-card">
-            <div class="feature-head">
-              <span class="px-tile px-tile-lg"><svg class="px-icon" width="16" height="16"><use href="#px-resumes" /></svg></span>
-              <h3>简历库</h3>
-            </div>
-            <p>
-              支持拖拽导入 PDF、DOCX、TXT、Markdown 或粘贴文字新建，查看原文件、搜索摘要、编辑另存派生副本并保留版本来源关系。删除移入回收站可撤销恢复，不会误删派生版本与已投递附件。
-            </p>
-            <ul class="feature-points">
-              <li>未改正文时直接沿用原 PDF；改写后生成可选中文字的单栏岗位 PDF</li>
-              <li>自动识别原 PDF 首页上方独立证件照并带入新版本；扫描件支持本机 Tesseract OCR</li>
-            </ul>
-          </article>
-
-          <article class="feature-card">
-            <div class="feature-head">
-              <span class="px-tile px-tile-lg"><svg class="px-icon" width="16" height="16"><use href="#px-jobs" /></svg></span>
-              <h3>招聘官网</h3>
-            </div>
-            <p>
-              新建或打开求职目标，实时读取公司官网静态页、动态页面及公开招聘接口，记录读取时间与失败原因。点击具体职位拉取当前 JD 并匹配简历，也可直接打开官网手动申请。
-            </p>
-            <ul class="feature-points">
-              <li>每次 JD 更新生成独立上下文，旧修改建议不会误套到新 JD</li>
-              <li>仅访问公开 HTTPS 页面并限制请求边界，绝不捏造 JD 或招聘邮箱</li>
-            </ul>
-          </article>
-
-          <article class="feature-card">
-            <div class="feature-head">
-              <span class="px-tile px-tile-lg"><svg class="px-icon" width="16" height="16"><use href="#px-boss" /></svg></span>
-              <div class="feature-title-group">
-                <h3>BOSS 投递</h3>
-                <span class="inline-note-tag">含实验功能</span>
-              </div>
-            </div>
-            <p>
-              通过内置本机执行器连接已安装的 ego、Edge 或 Chrome，按所选简历和招聘类型（实习、校招、全职）从当前页最多核对 10 份完整 JD，对照检查届别、学历、工作年限、到岗时间与城市。
-            </p>
-            <ul class="feature-points">
-              <li>核对前可增减岗位、单岗切换简历、上下调整发送顺序或归档批次</li>
-              <li>自动发招呼与简历图片属于实验功能，遇登录或安全验证会立即暂停交由你处理</li>
-            </ul>
-          </article>
-
-          <article class="feature-card">
-            <div class="feature-head">
-              <span class="px-tile px-tile-lg"><svg class="px-icon" width="16" height="16"><use href="#px-pending" /></svg></span>
-              <h3>邮箱投递</h3>
-            </div>
-            <p>
-              选好简历、填写收件邮箱即可生成投递预览，支持修改收件人、主题与正文，也可按求职目标批量准备邮件草稿。内置 QQ、163、126 邮箱配置，企业邮箱支持自定义 TLS / STARTTLS。
-            </p>
-            <ul class="feature-points">
-              <li>SMTP 授权码保存到 DSH 凭据服务，不进入聊天参数或插件数据库</li>
-              <li>开启真实发送开关后，仍需核对实际附件并手动输入确认才能发出</li>
-            </ul>
-          </article>
-
-          <article class="feature-card">
-            <div class="feature-head">
-              <span class="px-tile px-tile-lg"><svg class="px-icon" width="16" height="16"><use href="#px-form" /></svg></span>
-              <h3>官网代填</h3>
-            </div>
-            <p>
-              将简历解析并确认为可复用的教育、工作、项目、竞赛与校园经历资料。从岗位卡片打开专用 Edge 或 Chrome 窗口，自动填写能识别的标准申请表、附上所选简历并执行字段回读核对。
-            </p>
-            <ul class="feature-points">
-              <li>跳转第三方 ATS 申请页时清晰提示目标域名，确认后再继续填写</li>
-              <li>账号登录、验证码与最终点击提交全程留给用户在官网完成</li>
-            </ul>
-          </article>
-
-          <article class="feature-card">
-            <div class="feature-head">
-              <span class="px-tile px-tile-lg"><svg class="px-icon" width="16" height="16"><use href="#px-history" /></svg></span>
-              <h3>投递记录</h3>
-            </div>
-            <p>
-              在同一张列表汇总查看 BOSS 投递回执、招聘官网提交记录与 SMTP 邮件状态。可随时登记「等回复、已约面、已结束」及面试备注，并用「到期跟进」筛出今天与逾期的待办事项。
-            </p>
-            <ul class="feature-points">
-              <li>同一 DSH 会话切回分页自动恢复上次浏览的详情、搜索词与筛选条件</li>
-              <li>支持左侧完整工作台与右侧「求职快开」侧栏协同查阅</li>
-            </ul>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- 工作台真实界面展示 -->
-    <section id="screens" class="section">
-      <div class="container">
-        <div class="section-head">
-          <p class="section-kicker">WORKBENCH INTERFACE</p>
-          <h2>真实工作台界面预览</h2>
-          <p class="section-sub">
-            原生接入 DSH 界面插槽与主题体系，无需跳出工作区即可完成岗位读取、简历逐条核对与批次管理。点击下方截图可放大查看细节。
-          </p>
-        </div>
-
         <div class="showcase-box">
-          <div class="showcase-bar">
-            <div class="showcase-tabs" role="tablist" aria-label="工作台界面切换">
-              <button
-                type="button"
-                class="sc-tab active"
-                role="tab"
-                aria-selected="true"
-                data-shot="assets/screenshots/dsh-overview.png"
-                data-title="求职总览工作台"
-                data-desc="从 DSH 左侧导航进入 Resume Grill：集中查看简历数量、已保存岗位、待确认邮件与 BOSS 已核验记录，快速继续编辑最近简历或核对待发邮件。"
-              >
-                <svg class="px-icon" width="12" height="12"><use href="#px-overview" /></svg>
-                <span>求职总览</span>
-              </button>
-              <button
-                type="button"
-                class="sc-tab"
-                role="tab"
-                aria-selected="false"
-                data-shot="assets/screenshots/dsh-job-review.png"
-                data-title="按岗位 JD 核对与修改简历"
-                data-desc="左右对照岗位要求与当前简历正文，下方逐条展示原文与修改建议对比；仅应用勾选的修改另存为岗位版 PDF，并可直接衔接邮件准备或官网代填。"
-              >
-                <svg class="px-icon" width="12" height="12"><use href="#px-resumes" /></svg>
-                <span>按岗位改简历</span>
-              </button>
-              <button
-                type="button"
-                class="sc-tab"
-                role="tab"
-                aria-selected="false"
-                data-shot="assets/screenshots/dsh-boss.png"
-                data-title="BOSS 岗位列表与待投任务"
-                data-desc="选定简历检索筛选岗位列表，清晰标记已加入状态；在投递任务中核对实际将发出的图片附件、调整顺序或归档暂不处理的批次（截图使用演示数据）。"
-              >
-                <svg class="px-icon" width="12" height="12"><use href="#px-boss" /></svg>
-                <span>BOSS 投递工作台</span>
-              </button>
-            </div>
-            <span class="zoom-tip">点击截图放大查看 ⤢</span>
-          </div>
-
-          <figure class="showcase-figure">
-            <button type="button" id="zoom-shot-btn" class="shot-button" aria-label="放大查看当前工作台截图">
-              <img
-                id="showcase-img"
-                src="assets/screenshots/dsh-overview.png"
-                alt="求职总览工作台"
-              />
+          <div class="showcase-tabs" role="tablist" aria-label="DSH 工作台默认入口">
+            <button class="sc-tab" type="button" role="tab" id="tab-overview" aria-controls="screen-overview" aria-selected="true">
+              <svg class="px-icon" width="16" height="16" aria-hidden="true"><use href="#px-overview" /></svg>总览
             </button>
-            <figcaption class="showcase-caption">
-              <strong id="showcase-title">求职总览工作台</strong>
-              <p id="showcase-desc">
-                从 DSH 左侧导航进入 Resume Grill：集中查看简历数量、已保存岗位、待确认邮件与 BOSS 已核验记录，快速继续编辑最近简历或核对待发邮件。
-              </p>
+            <button class="sc-tab" type="button" role="tab" id="tab-resumes" aria-controls="screen-resumes" aria-selected="false">
+              <svg class="px-icon" width="16" height="16" aria-hidden="true"><use href="#px-resumes" /></svg>简历库
+            </button>
+            <button class="sc-tab" type="button" role="tab" id="tab-jobs" aria-controls="screen-jobs" aria-selected="false">
+              <svg class="px-icon" width="16" height="16" aria-hidden="true"><use href="#px-jobs" /></svg>招聘官网
+            </button>
+            <button class="sc-tab" type="button" role="tab" id="tab-boss" aria-controls="screen-boss" aria-selected="false">
+              <svg class="px-icon" width="16" height="16" aria-hidden="true"><use href="#px-boss" /></svg>BOSS 投递
+            </button>
+            <button class="sc-tab" type="button" role="tab" id="tab-mail" aria-controls="screen-mail" aria-selected="false">
+              <svg class="px-icon" width="16" height="16" aria-hidden="true"><use href="#px-pending" /></svg>邮箱投递
+            </button>
+            <button class="sc-tab" type="button" role="tab" id="tab-history" aria-controls="screen-history" aria-selected="false">
+              <svg class="px-icon" width="16" height="16" aria-hidden="true"><use href="#px-history" /></svg>投递记录
+            </button>
+          </div>
+          <figure id="screen-overview" class="showcase-figure" role="tabpanel" aria-labelledby="tab-overview">
+            <a class="shot-button" href="assets/screenshots/dsh-overview.png" data-title="总览" data-start-x="290" aria-label="放大查看总览截图">
+              <img src="assets/screenshots/dsh-overview.png" alt="求职总览显示 2 份简历、3 个已保存岗位、1 封待确认邮件，已发送和 BOSS 已核验均为 0。" width="1440" height="900" loading="lazy" />
+              <span><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-zoom" /></svg>查看大图</span>
+            </a>
+            <figcaption>
+              <strong>求职总览</strong>
+              <p>首次打开时点「去简历库」。添加简历后，点「找岗位」进入 BOSS 投递，或点「浏览官网岗位」查看招聘官网。这里也能打开最近的简历和待确认邮件。</p>
+              <div class="detail-shots">
+                <a href="assets/screenshots/dsh-quick.png" class="detail-shot" data-title="求职快开" data-width="647" data-height="1022"><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-zoom" /></svg>求职快开</a>
+                <a href="assets/screenshots/dsh-first-run.png" class="detail-shot" data-title="首次打开工作台" data-width="1440" data-height="840" data-start-x="290"><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-zoom" /></svg>首次打开工作台</a>
+              </div>
+            </figcaption>
+          </figure>
+          <figure id="screen-resumes" class="showcase-figure" role="tabpanel" aria-labelledby="tab-resumes">
+            <a class="shot-button" href="assets/screenshots/dsh-resumes.png" data-title="简历库" data-start-x="290" aria-label="放大查看简历库截图">
+              <img src="assets/screenshots/dsh-resumes.png" alt="简历库中的前端和全栈两份示例简历，以及新建、编辑与检查、以此新建等操作。" width="1440" height="940" loading="lazy" />
+              <span><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-zoom" /></svg>查看大图</span>
+            </a>
+            <figcaption>
+              <strong>导入或新建简历</strong>
+              <p>支持 PDF、DOCX、TXT 和 Markdown，也能「快速粘贴」正文。点「以此新建」带入已有资料，点「编辑与检查」查看简历风险和面试追问。</p>
+              <div class="detail-shots">
+                <a href="assets/screenshots/dsh-create-experience.png" class="detail-shot" data-title="新建简历" data-width="820" data-height="966"><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-zoom" /></svg>新建简历</a>
+                <a href="assets/screenshots/dsh-template-preview.png" class="detail-shot" data-title="选择简历模板" data-width="1120" data-height="860"><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-zoom" /></svg>选择简历模板</a>
+                <a href="assets/screenshots/dsh-check.png" class="detail-shot" data-title="简历风险检查与面试追问" data-width="1058" data-height="800"><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-zoom" /></svg>编辑与检查</a>
+              </div>
+            </figcaption>
+          </figure>
+          <figure id="screen-jobs" class="showcase-figure" role="tabpanel" aria-labelledby="tab-jobs">
+            <a class="shot-button" href="assets/screenshots/dsh-jobs.png" data-title="招聘官网" data-start-x="290" aria-label="放大查看招聘官网截图">
+              <img src="assets/screenshots/dsh-jobs.png" alt="招聘官网页面的来源选择、岗位关键词、求职目标和三个已保存的演示岗位。" width="1440" height="1100" loading="lazy" />
+              <span><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-zoom" /></svg>查看大图</span>
+            </a>
+            <figcaption>
+              <strong>按岗位核对简历</strong>
+              <p>选好简历和招聘来源，填关键词后点「实时拉取岗位」，也能粘贴链接读取 JD。点「核对简历」查看匹配差距、面试追问和修改建议。</p>
+              <div class="detail-shots">
+                <a href="assets/screenshots/dsh-job-review.png" class="detail-shot" data-title="核对简历与官网申请" data-width="1096" data-height="1416"><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-zoom" /></svg>核对简历与官网申请</a>
+              </div>
+            </figcaption>
+          </figure>
+          <figure id="screen-boss" class="showcase-figure" role="tabpanel" aria-labelledby="tab-boss">
+            <a class="shot-button" href="assets/screenshots/dsh-boss.png" data-title="BOSS 投递" data-start-x="290" aria-label="放大查看BOSS 投递截图">
+              <img src="assets/screenshots/dsh-boss.png" alt="BOSS 投递中选定前端开发实习生简历、可放宽的偏好、均衡投递及模拟 HR 初筛入口。" width="1440" height="1320" loading="lazy" />
+              <span><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-zoom" /></svg>查看大图</span>
+            </a>
+            <figcaption>
+              <strong>选择本轮简历与策略</strong>
+              <p>可选精准、均衡或广泛投递。「上海优先」放在偏好里只影响排序，必须在上海时填「限定城市」。图中还没连接浏览器或启用模型。</p>
+              <div class="detail-shots">
+                <a href="assets/screenshots/dsh-screening.png" class="detail-shot" data-title="模拟 HR 初筛" data-width="998" data-height="1400"><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-zoom" /></svg>模拟 HR 初筛</a>
+                <a href="assets/screenshots/dsh-settings.png" class="detail-shot" data-title="模型设置" data-width="1024" data-height="507"><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-zoom" /></svg>模型设置</a>
+              </div>
+            </figcaption>
+          </figure>
+          <figure id="screen-mail" class="showcase-figure" role="tabpanel" aria-labelledby="tab-mail">
+            <a class="shot-button" href="assets/screenshots/dsh-mail.png" data-title="邮箱投递" data-start-x="290" aria-label="放大查看邮箱投递截图">
+              <img src="assets/screenshots/dsh-mail.png" alt="邮箱投递页面包含设置发件邮箱、投递简历、收件邮箱和待确认邮件。" width="1440" height="740" loading="lazy" />
+              <span><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-zoom" /></svg>查看大图</span>
+            </a>
+            <figcaption>
+              <strong>先预览，再确认发送</strong>
+              <p>选择投递简历，填写收件邮箱，点「预览投递邮件」。图中的 1 表示待确认邮件数。可先检查附件，未开启真实发送时只能预览和检查。</p>
+              <div class="detail-shots">
+                <a href="assets/screenshots/dsh-mail-preview.png" class="detail-shot" data-title="核对投递邮件" data-width="1440" data-height="950" data-start-x="290"><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-zoom" /></svg>核对投递邮件</a>
+              </div>
+            </figcaption>
+          </figure>
+          <figure id="screen-history" class="showcase-figure" role="tabpanel" aria-labelledby="tab-history">
+            <a class="shot-button" href="assets/screenshots/dsh-history.png" data-title="投递记录" data-start-x="290" aria-label="放大查看投递记录截图">
+              <img src="assets/screenshots/dsh-history.png" alt="投递记录中有一封待确认邮件，以及两条手动登记的官网申请，分别为已约面和等回复。" width="1440" height="850" loading="lazy" />
+              <span><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-zoom" /></svg>查看大图</span>
+            </a>
+            <figcaption>
+              <strong>跟进每份申请</strong>
+              <p>集中查看邮件、BOSS 和手动登记的官网申请。投递后点「记录跟进」填写进展、下次跟进日期和备注，点「到期跟进」筛出待办。</p>
+              <div class="detail-shots">
+                <a href="assets/screenshots/dsh-followup.png" class="detail-shot" data-title="编辑跟进" data-width="1440" data-height="930" data-start-x="290"><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-zoom" /></svg>编辑跟进</a>
+              </div>
             </figcaption>
           </figure>
         </div>
       </div>
     </section>
 
-    <!-- 四步求职工作流 -->
-    <section id="workflow" class="section section-tinted">
+    <section id="workbench" class="section tinted" aria-labelledby="workbench-title">
       <div class="container">
-        <div class="section-head">
-          <p class="section-kicker">WORKFLOW</p>
-          <h2>清晰可控的四步求职闭环</h2>
-          <p class="section-sub">
-            把重复搜集与格式整理的体力活交给工具，把简历措辞取舍与最终投递决定留给自己。
-          </p>
+        <div class="section-heading">
+          <p class="kicker">FEATURES</p>
+          <h2 id="workbench-title">这些操作在哪里？</h2>
         </div>
+        <div class="feature-grid">
+          <article>
+            <h3><span class="icon-tile"><svg class="px-icon" width="19" height="19" aria-hidden="true"><use href="#px-resumes" /></svg></span>新建简历与模板</h3>
+            <p>在「简历库」点「新建简历」，填写个人资料和经历，可选上传照片。在八套模板间切换，预览排版后点「生成简历」保存 PDF。</p>
+            <a href="assets/screenshots/dsh-template-preview.png">查看模板预览 <svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-arrow" /></svg></a>
+          </article>
+          <article>
+            <h3><span class="icon-tile"><svg class="px-icon" width="19" height="19" aria-hidden="true"><use href="#px-form" /></svg></span>按 JD 修改与官网代填</h3>
+            <p>在「招聘官网」核对简历，勾选修改并另存岗位版 PDF。需要代填时，先在岗位卡片中确认资料，最后由你在官网提交。</p>
+            <a href="assets/screenshots/dsh-job-review.png">查看岗位卡片 <svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-arrow" /></svg></a>
+          </article>
+          <article>
+            <h3><span class="icon-tile"><svg class="px-icon" width="19" height="19" aria-hidden="true"><use href="#px-jobs" /></svg></span>模拟 HR 初筛</h3>
+            <p>在「BOSS 投递」粘贴岗位描述或选择已核实的 JD。用本地规则对比 PDF 主简历、标出证据和缺项，检查 ATS 可读性。初筛不会触发投递。</p>
+            <a href="assets/screenshots/dsh-screening.png">查看初筛结果 <svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-arrow" /></svg></a>
+          </article>
+          <article>
+            <h3><span class="icon-tile"><svg class="px-icon" width="19" height="19" aria-hidden="true"><use href="#px-boss" /></svg></span>BOSS 手工与自动投递</h3>
+            <p>手工准备从当前页最多读取 10 份 JD，核对后由你确认投递。实验性的自动投递需要连接已登录的浏览器、启用岗位判断模型。启动后会逐页筛选，直接发送招呼和简历图片。</p>
+            <a href="assets/screenshots/dsh-boss.png">查看投递设置 <svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-arrow" /></svg></a>
+          </article>
+          <article>
+            <h3><span class="icon-tile"><svg class="px-icon" width="19" height="19" aria-hidden="true"><use href="#px-pending" /></svg></span>核对邮件与附件</h3>
+            <p>在「邮箱投递」设置发件邮箱。打开预览，可修改正文、查看实际附件，或点「检查附件，不发信」。真实发送还需你确认。</p>
+            <a href="assets/screenshots/dsh-mail-preview.png">查看邮件预览 <svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-arrow" /></svg></a>
+          </article>
+          <article>
+            <h3><span class="icon-tile"><svg class="px-icon" width="19" height="19" aria-hidden="true"><use href="#px-history" /></svg></span>跟进与回复率</h3>
+            <p>在「投递记录」标注进展。给已核验的 BOSS 投递手动标记是否收到回复，就能按简历版本和匹配策略对比回复率。未标记的记录不计入分母。</p>
+            <a href="assets/screenshots/dsh-followup.png">查看编辑跟进 <svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-arrow" /></svg></a>
+          </article>
+        </div>
+      </div>
+    </section>
 
+    <section id="workflow" class="section" aria-labelledby="workflow-title">
+      <div class="container">
+        <div class="section-heading">
+          <p class="kicker">WORKFLOW</p>
+          <h2 id="workflow-title">以申请前端实习为例</h2>
+        </div>
         <ol class="workflow-grid">
-          <li class="workflow-step">
-            <span class="step-index">01</span>
-            <h3>导入主简历与拆解资料</h3>
-            <p>上传 PDF / DOCX / Markdown 简历，保留原件的同时，按需拆解为可复用的教育、工作与项目经历结构。</p>
+          <li>
+            <h3>比较两份主简历</h3>
+            <p>用同一份 JD 做模拟初筛。示例中，前端版有 React 和 TypeScript 的项目证据，全栈版更侧重服务端开发。</p>
           </li>
-          <li class="workflow-step">
-            <span class="step-index">02</span>
-            <h3>拉取官网与 BOSS 岗位</h3>
-            <p>按求职方向读取公司招聘官网实时 JD，或通过本机浏览器读取并核查 BOSS 岗位条件与筛选依据。</p>
+          <li>
+            <h3>补上缺失的信息</h3>
+            <p>岗位要求每周到岗 4 天、实习至少 3 个月。简历里没写，初筛会标成「待补充」。只填你能确认的安排。</p>
           </li>
-          <li class="workflow-step">
-            <span class="step-index">03</span>
-            <h3>勾选修改并冻结附件预览</h3>
-            <p>逐条勾选要采纳的简历改写建议或手动润色正文，另存岗位版 PDF，生成待核对的邮件草稿、BOSS 批次或代填表单。</p>
+          <li>
+            <h3>核对岗位版 PDF</h3>
+            <p>在「招聘官网」打开对应岗位，核对协作编辑器的项目描述。选择要采纳的修改，点「保存所选修改为岗位版 PDF」。</p>
           </li>
-          <li class="workflow-step">
-            <span class="step-index">04</span>
-            <h3>人工确认外发与定期跟进</h3>
-            <p>核对收件人、正文与实际附件无误后手动确认发送；所有渠道记录自动归集到「投递记录」，按跟进日期提醒复盘。</p>
+          <li>
+            <h3>提交后登记进度</h3>
+            <p>如果选择在官网申请，提交后回到岗位卡片点「记录官网已提交」。收到面试邀请后，再到「投递记录」标记「已约面」。</p>
           </li>
         </ol>
       </div>
     </section>
 
-    <!-- 本地存储与安全边界 -->
-    <section id="security" class="section">
-      <div class="container">
-        <div class="section-head">
-          <p class="section-kicker">LOCAL-FIRST &amp; HUMAN CONFIRMATION</p>
-          <h2>本机隐私与人工确认机制</h2>
-          <p class="section-sub">
-            Agent 将简历和记录保存在本机。使用外部模型、发送邮件或投递岗位时，请先核对要分享的内容。
-          </p>
+    <section id="security" class="section tinted" aria-labelledby="security-title">
+      <div class="container security-layout">
+        <div class="section-heading">
+          <p class="kicker">PRIVACY</p>
+          <h2 id="security-title">数据存在哪？<br />谁能发出简历？</h2>
+          <p>插件默认在本机保存求职资料。使用外部服务时，请核对将要分享的内容。</p>
         </div>
-
-        <div class="security-grid">
-          <article class="security-card">
-            <div class="sec-icon-row">
-              <span class="px-tile"><svg class="px-icon" width="14" height="14"><use href="#px-shield" /></svg></span>
-              <h3>本机存储位置</h3>
-            </div>
-            <p>
-              DSH 插件默认将简历、版本和投递回执保存在 <code>DSH_HOME/storages/resume-grill</code>。CLI 和 MCP 默认使用 <code>.resume-agent</code>，可通过 <code>RESUME_AGENT_HOME</code> 指定目录。
-            </p>
-          </article>
-
-          <article class="security-card">
-            <div class="sec-icon-row">
-              <span class="px-tile"><svg class="px-icon" width="14" height="14"><use href="#px-lock" /></svg></span>
-              <h3>AI 无直接发信确认权限</h3>
-            </div>
-            <p>
-              审批确认绝不暴露为 MCP 或对话模型工具。模型只能执行读取、准备草稿、查询与暂停；真实发送必须经由原生卡片的人类专属通道、CLI 交互式 <code>approve</code> 或本机认证面板完成。
-            </p>
-          </article>
-
-          <article class="security-card">
-            <div class="sec-icon-row">
-              <span class="px-tile"><svg class="px-icon" width="14" height="14"><use href="#px-resumes" /></svg></span>
-              <h3>内容摘要与哈希严格绑定</h3>
-            </div>
-            <p>
-              邮件确认绑定不可变预览摘要；BOSS 批次为每个岗位独立冻结 JD、简历版本、PDF 哈希与图片哈希。一旦修改邮件、更换简历或调整顺序，旧确认立即作废，不会沿用历史授权。
-            </p>
-          </article>
-
-          <article class="security-card">
-            <div class="sec-icon-row">
-              <span class="px-tile"><svg class="px-icon" width="14" height="14"><use href="#px-refresh" /></svg></span>
-              <h3>凭据隔离与异常停机保护</h3>
-            </div>
-            <p>
-              原生 SMTP 授权码存入 DSH 凭据服务，BOSS 连接码仅驻留内存。投递前先持久化执行意图；遇到断连、超时或回执不明时立即停止后续队列并标为待核对，重启宿主也不会自动重发。
-            </p>
-          </article>
+        <div class="faq">
+          <details open>
+            <summary>简历和投递记录存在哪里？</summary>
+            <p>DSH 插件默认使用 <code>DSH_HOME/storages/resume-grill</code>，CLI 和 MCP 默认使用当前目录下的 <code>.resume-agent</code>。可通过 <code>RESUME_AGENT_HOME</code> 指定数据目录。</p>
+          </details>
+          <details>
+            <summary>哪些内容会发给模型？</summary>
+            <p>导入简历不会自动调用模型。按 JD 生成修改建议时，DSH 会话模型可读取简历段落和岗位描述。另行启用「Resume Grill 模型」后，分析和岗位判断可能发送简历正文、目标和 JD。插件向该远程模型发送前默认遮盖手机号、邮箱和身份证号。</p>
+          </details>
+          <details>
+            <summary>AI 能直接发邮件或提交官网申请吗？</summary>
+            <p>在 DSH 要先启用真实发送。核对收件人、正文和附件后，勾选确认框，输入「发送」并点「确认并真实发送」。修改邮件后须重新确认。邮箱授权码由 DSH 凭据服务保存。官网表单由你检查并提交，提交后可在插件中手动登记。</p>
+          </details>
+          <details>
+            <summary>在哪里查看 BOSS 自动投递进度？</summary>
+            <p>本轮运行期间，打开的进度卡片每 3 秒更新已浏览、已投递、待确认和已跳过的数量。在「跳过原因」下可按类别展开明细。「总览」中的「已发送」统计邮件，「BOSS 已核验」统计已核验的 BOSS 投递，两项都不能说明对方已读。</p>
+          </details>
+          <details>
+            <summary>BOSS 自动投递会在什么时候停止？</summary>
+            <p>点「让 Agent 自动投递」或在 DSH 对话里明确启动后，插件按本轮目标逐页核对岗位，直接向入选岗位发送招呼和所选简历图片。你可以暂停、继续或结束本轮。回执不明时会停止，结束本轮、切换会话或重启宿主后不会自动续投。</p>
+            <a href="https://github.com/MIU-MA/resume-grill-agent/blob/main/docs/boss.md" target="_blank" rel="noopener noreferrer">查看 BOSS 使用说明 ↗</a>
+          </details>
         </div>
       </div>
     </section>
 
-    <!-- 安装说明与 MCP 接口 -->
-    <section id="install" class="section section-tinted">
+    <section id="install" class="section grid-paper" aria-labelledby="install-title">
       <div class="container">
-        <div class="section-head">
-          <p class="section-kicker">INSTALLATION &amp; MCP</p>
-          <h2>安装到 DSH 工作台，或作为标准 MCP 服务接入</h2>
-          <p class="section-sub">
-            普通用户可直接下载预构建 <code>.tgz</code> 插件包通过 DSH 官方安装器启用，无需在本机克隆仓库编译。
-          </p>
+        <div class="section-heading">
+          <p class="kicker">INSTALL</p>
+          <h2 id="install-title">安装到 DSH 或接入 MCP</h2>
         </div>
-
         <div class="install-panel">
-          <div class="install-tabs" role="tablist" aria-label="安装与配置方式">
-            <button type="button" class="inst-tab active" role="tab" aria-selected="true" data-pane="dsh">
-              DSH 插件安装（推荐）
-            </button>
-            <button type="button" class="inst-tab" role="tab" aria-selected="false" data-pane="ai">
-              让 AI 助手安装
-            </button>
-            <button type="button" class="inst-tab" role="tab" aria-selected="false" data-pane="mcp">
-              MCP 接口与可选面板
-            </button>
-            <button type="button" class="inst-tab" role="tab" aria-selected="false" data-pane="config">
-              模块开关与源码打包
-            </button>
+          <div class="install-tabs" role="tablist" aria-label="安装和配置">
+            <button type="button" class="inst-tab" role="tab" id="install-dsh" aria-selected="true" aria-controls="pane-dsh" data-pane="dsh">DSH 安装</button>
+            <button type="button" class="inst-tab" role="tab" id="install-ai" aria-selected="false" aria-controls="pane-ai" data-pane="ai">让 AI 安装</button>
+            <button type="button" class="inst-tab" role="tab" id="install-mcp" aria-selected="false" aria-controls="pane-mcp" data-pane="mcp">MCP 与面板</button>
+            <button type="button" class="inst-tab" role="tab" id="install-config" aria-selected="false" aria-controls="pane-config" data-pane="config">源码打包</button>
           </div>
-
-          <!-- 面板 1：DSH 官方安装器 -->
-          <div class="inst-body active" id="pane-dsh">
+          <div class="inst-body" id="pane-dsh" role="tabpanel" aria-labelledby="install-dsh">
+            <h3>用 DSH 官方安装器安装</h3>
+            <p>v0.4.18 的「新建简历」可粘贴正文。要像截图中一样分项填经历、上传照片和切换模板，请先<a href="#pane-config" data-install="config">打包 v0.4.20 源码</a>，再从第 2 步安装。</p>
             <ol class="step-list">
-              <li>
-                前往 <a href="https://github.com/MIU-MA/resume-grill-agent/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a> 下载最新的 <code>resume-grill-agent-*.tgz</code>。
-              </li>
-              <li>
-                打开 DSH <strong>插件 → 添加插件 → 安装第三方插件</strong>，填写下载文件的<strong>绝对路径</strong>，启用「Resume Grill」。
-              </li>
-              <li>
-                从 DSH 左侧栏打开 <strong>Resume Grill</strong>（或使用底部「求职快开」快捷入口）。
-              </li>
+              <li>打开 <a href="https://github.com/MIU-MA/resume-grill-agent/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases ↗</a>，在 <b>Assets</b> 下载 <code>resume-grill-agent-*.tgz</code>，保留压缩包。</li>
+              <li>在 DSH 打开 <b>插件 → 添加插件 → 安装第三方插件</b>，填写压缩包的绝对路径，启用「Resume Grill」。</li>
+              <li>从左侧栏打开 <b>Resume Grill</b>。升级后请从托盘完全退出 DSH，再重新打开。</li>
             </ol>
-
             <div class="code-block">
               <div class="code-head">
-                <span>用 DSH CLI 安装插件（请替换为实际下载路径）</span>
-                <button type="button" class="rg-btn rg-btn-sm copy-trigger" data-target="cmd-dsh">
-                  <svg class="px-icon" width="12" height="12"><use href="#px-copy" /></svg>
-                  <span>复制</span>
-                </button>
+                <span>可选的桌面版 CLI 命令 · 替换为实际路径</span>
+                <button type="button" class="copy-trigger" data-target="cmd-dsh"><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-copy" /></svg>复制命令</button>
               </div>
               <pre id="cmd-dsh"><code>dsh plugin --profile desktop add 'C:/Downloads/resume-grill-agent-0.4.18.tgz'</code></pre>
             </div>
-            <p class="panel-footnote">
-              升级新版时通过同一入口安装新 <code>.tgz</code>，完全退出 DSH（包含系统托盘菜单中的「退出」）后重新打开即可生效。
-            </p>
+            <p>安装时需要联网下载依赖。缺少 BOSS 或邮箱入口时，检查「设置 → Resume Grill 模块」，保存并重启 DSH。<a href="https://github.com/MIU-MA/resume-grill-agent/blob/main/docs/dsh.md" target="_blank" rel="noopener noreferrer">查看详细说明 ↗</a></p>
           </div>
-
-          <!-- 面板 2：让 AI 安装 -->
-          <div class="inst-body" id="pane-ai" hidden>
-            <p class="panel-intro">
-              将以下提示词复制给具备本机终端执行权限的 AI 助手，即可自动下载并安装到你的 DSH 桌面版：
-            </p>
+          <div class="inst-body" id="pane-ai" role="tabpanel" aria-labelledby="install-ai">
+            <h3>交给能运行本机命令的 AI 助手</h3>
+            <p>核对下载来源和安装路径后，复制下面的提示词。要用截图中的八套模板，请先<a href="#pane-config" data-install="config">打包 v0.4.20 源码</a>，把生成的插件包路径提供给助手。</p>
             <div class="code-block">
               <div class="code-head">
-                <span>AI 安装提示词</span>
-                <button type="button" class="rg-btn rg-btn-primary rg-btn-sm copy-trigger" data-target="cmd-ai">
-                  <svg class="px-icon" width="12" height="12"><use href="#px-copy" /></svg>
-                  <span>复制提示词</span>
-                </button>
+                <span>DSH 桌面版</span>
+                <button type="button" class="copy-trigger" data-target="cmd-ai"><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-copy" /></svg>复制提示词</button>
               </div>
               <pre id="cmd-ai"><code>请把 Resume Grill 安装到我本机的 DSH 桌面版。
-源码仓库 https://github.com/MIU-MA/resume-grill-agent
-
-1. 用我提供的 .tgz，或从 https://github.com/MIU-MA/resume-grill-agent/releases/latest
-   下载 resume-grill-agent-*.tgz 安装包。
-2. 使用实际 .tgz 路径运行 dsh plugin --profile desktop add "&lt;.tgz 绝对路径&gt;"。
-   dsh 不在 PATH 时查找桌面版自带的 CLI。若无法调用 CLI，把包的绝对路径给我，
-   我会粘贴到 DSH 的「安装第三方插件」。
-3. 告诉我安装结果。若 DSH 已在运行，请提醒我完全退出并重新打开，
-   然后从左侧打开 Resume Grill。做到安装这一步就可以了。</code></pre>
+1. 使用我提供的 .tgz，或从 https://github.com/MIU-MA/resume-grill-agent/releases/latest 的 Assets 下载 resume-grill-agent-*.tgz。
+2. 将实际文件路径填入命令 dsh plugin --profile desktop add "&lt;.tgz 绝对路径&gt;"。若 dsh 不在 PATH，请查找桌面版自带的 CLI。无法调用时，把压缩包的绝对路径给我，我会在 DSH 中手动安装。
+3. 告诉我安装结果，并提醒我完全退出并重新打开 DSH。仅安装插件，不读取简历或执行投递。</code></pre>
             </div>
           </div>
-
-          <!-- 面板 3：MCP 接口与本机面板 -->
-          <div class="inst-body" id="pane-mcp" hidden>
-            <p class="panel-intro">
-              DSH 原生插件之外，其他支持 MCP 的宿主也可直接接入同一套后端服务（同一 DSH Profile 请勿同时挂载原生插件与 MCP 以避免重复工具）：
-            </p>
+          <div class="inst-body" id="pane-mcp" role="tabpanel" aria-labelledby="install-mcp">
+            <h3>在其他客户端使用 MCP</h3>
+            <p>在源码目录用 Node.js 24 或更高版本运行 <code>npm ci</code> 和 <code>npm run build</code>。把下方配置中的两个绝对路径改为你的路径。同一个 DSH 配置中请避免同时加载原生插件和 MCP 服务。</p>
             <div class="code-block">
               <div class="code-head">
-                <span>MCP Server 配置示例</span>
-                <button type="button" class="rg-btn rg-btn-sm copy-trigger" data-target="cmd-mcp">
-                  <svg class="px-icon" width="12" height="12"><use href="#px-copy" /></svg>
-                  <span>复制 JSON</span>
-                </button>
+                <span>MCP 服务配置</span>
+                <button type="button" class="copy-trigger" data-target="cmd-mcp"><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-copy" /></svg>复制 JSON</button>
               </div>
               <pre id="cmd-mcp"><code>{
   "mcpServers": {
@@ -666,141 +419,94 @@
   }
 }</code></pre>
             </div>
-
             <div class="code-block">
               <div class="code-head">
-                <span>启动可选本机 React 面板（默认 127.0.0.1:4319）与 CLI 人工发信确认</span>
-                <button type="button" class="rg-btn rg-btn-sm copy-trigger" data-target="cmd-panel">
-                  <svg class="px-icon" width="12" height="12"><use href="#px-copy" /></svg>
-                  <span>复制命令</span>
-                </button>
+                <span>共用资料的本机面板 · PowerShell</span>
+                <button type="button" class="copy-trigger" data-target="cmd-panel"><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-copy" /></svg>复制命令</button>
               </div>
-              <pre id="cmd-panel"><code>npm run panel
-node dist/adapters/cli/main.js approve &lt;applicationId&gt; &lt;digest&gt;</code></pre>
+              <pre id="cmd-panel"><code>$env:RESUME_AGENT_HOME = "C:/path/private-resume-data"
+npm run panel</code></pre>
             </div>
+            <p>把两处 <code>RESUME_AGENT_HOME</code> 换成同一目录，在项目根目录启动面板。用终端打印的完整本机地址打开，默认端口为 4319。<a href="https://github.com/MIU-MA/resume-grill-agent/blob/main/docs/mcp.md" target="_blank" rel="noopener noreferrer">查看数据配置和邮件确认流程 ↗</a></p>
           </div>
-
-          <!-- 面板 4：模块配置与源码打包 -->
-          <div class="inst-body" id="pane-config" hidden>
+          <div class="inst-body" id="pane-config" role="tabpanel" aria-labelledby="install-config">
+            <h3>从源码构建插件</h3>
+            <p>要和实机截图使用相同的版本，可在 GitHub 下载 <a href="https://github.com/MIU-MA/resume-grill-agent/tree/5057df66636eb5784d54a723e378812d0d02a144" target="_blank" rel="noopener noreferrer">v0.4.20 对应源码 ↗</a>。在项目根目录使用 Node.js 24 或更高版本运行下列命令，再用 DSH 安装 <code>artifacts/</code> 下生成的 <code>.tgz</code>。</p>
             <div class="code-block">
               <div class="code-head">
-                <span>按需停用可选模块（cordis.patch.yml，也可在 DSH 设置中勾选）</span>
-                <button type="button" class="rg-btn rg-btn-sm copy-trigger" data-target="cmd-yaml">
-                  <svg class="px-icon" width="12" height="12"><use href="#px-copy" /></svg>
-                  <span>复制配置</span>
-                </button>
-              </div>
-              <pre id="cmd-yaml"><code>- id: resume-grill
-  config:
-    disabledCapabilities: [mail, website]</code></pre>
-            </div>
-
-            <div class="code-block">
-              <div class="code-head">
-                <span>从源码检查、测试与生成安装包（Node.js 24+，产物位于 artifacts/）</span>
-                <button type="button" class="rg-btn rg-btn-sm copy-trigger" data-target="cmd-build">
-                  <svg class="px-icon" width="12" height="12"><use href="#px-copy" /></svg>
-                  <span>复制命令</span>
-                </button>
+                <span>检查、测试和打包</span>
+                <button type="button" class="copy-trigger" data-target="cmd-build"><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-copy" /></svg>复制命令</button>
               </div>
               <pre id="cmd-build"><code>npm ci
 npm run check
 npm test
 npm run package:plugin</code></pre>
             </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 底部横幅 -->
-    <section class="bottom-cta">
-      <div class="container">
-        <div class="cta-banner">
-          <div class="cta-banner-copy">
-            <h2>把 Resume Grill Agent 装进 DSH</h2>
-            <p>开源免费（MIT License） · 简历与投递记录留在本地 · 原生适配 DSH 工作台。</p>
-          </div>
-          <div class="cta-banner-actions">
-            <a
-              href="https://github.com/MIU-MA/resume-grill-agent/releases/latest"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="rg-btn rg-btn-banner-primary rg-btn-lg"
-            >
-              <svg class="px-icon" width="14" height="14"><use href="#px-download" /></svg>
-              <span>下载最新 Release</span>
-            </a>
-            <a
-              href="https://github.com/MIU-MA/resume-grill-agent"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="rg-btn rg-btn-banner-outline rg-btn-lg"
-            >
-              <span>访问 GitHub 仓库</span>
-            </a>
+            <p>也可以在 DSH 设置中按需停用邮箱、官网代填或 BOSS 模块。以下配置示例停用邮箱和官网代填。</p>
+            <div class="code-block">
+              <div class="code-head">
+                <span>可选配置 · cordis.patch.yml</span>
+                <button type="button" class="copy-trigger" data-target="cmd-yaml"><svg class="px-icon" width="14" height="14" aria-hidden="true"><use href="#px-copy" /></svg>复制配置</button>
+              </div>
+              <pre id="cmd-yaml"><code>- id: resume-grill
+  config:
+    disabledCapabilities: [mail, website]</code></pre>
+            </div>
           </div>
         </div>
       </div>
     </section>
   </main>
 
-  <!-- 页脚 -->
   <footer class="site-footer">
     <div class="container footer-cols">
       <div class="footer-about">
-        <div class="footer-brand">
-          <img src="assets/ds-chan.webp" width="36" height="36" alt="像素 DS 娘" class="pixel-img brand-portrait" />
-          <div>
-            <strong>Resume Grill Agent</strong>
-            <span>v0.4.18 · MIT License</span>
-          </div>
-        </div>
-        <p>在 DSH 工作台里找岗位、按 JD 修改简历、准备投递，简历和记录保存在本机。</p>
+        <a href="#top" class="brand-link"><img src="assets/icon.svg" width="34" height="34" alt="" class="pixel-img" /><span>Resume Grill <b>Agent</b></span></a>
+        <p>开源的 DSH 求职插件 · MIT License</p>
+        <a href="#top" class="back-top">回到顶部 ↑</a>
       </div>
-
-      <div class="footer-nav">
-        <h4>使用文档</h4>
-        <ul>
-          <li><a href="https://github.com/MIU-MA/resume-grill-agent/blob/main/docs/dsh.md" target="_blank" rel="noopener noreferrer">DSH 安装与使用说明</a></li>
-          <li><a href="https://github.com/MIU-MA/resume-grill-agent/blob/main/docs/boss.md" target="_blank" rel="noopener noreferrer">BOSS 本机执行器说明</a></li>
-          <li><a href="https://github.com/MIU-MA/resume-grill-agent/blob/main/docs/browser-forms.md" target="_blank" rel="noopener noreferrer">招聘官网代填说明</a></li>
-          <li><a href="https://github.com/MIU-MA/resume-grill-agent/blob/main/docs/mcp.md" target="_blank" rel="noopener noreferrer">MCP 与可选面板说明</a></li>
-        </ul>
-      </div>
-
-      <div class="footer-nav">
-        <h4>项目链接</h4>
-        <ul>
-          <li><a href="https://github.com/MIU-MA/resume-grill-agent" target="_blank" rel="noopener noreferrer">Agent 插件源码</a></li>
-          <li><a href="https://github.com/MIU-MA/resume-grill-agent/releases/latest" target="_blank" rel="noopener noreferrer">Agent 插件下载</a></li>
-          <li><a href="https://resume-grill.vercel.app/" target="_blank" rel="noopener noreferrer">Resume Grill 网页版 ↗</a></li>
-          <li><a href="https://github.com/MIU-MA/resume-grill" target="_blank" rel="noopener noreferrer">网页版源码</a></li>
-          <li><a href="https://github.com/MIU-MA/resume-grill-agent/blob/main/docs/development.md" target="_blank" rel="noopener noreferrer">开发约定</a></li>
-          <li><a href="https://github.com/MIU-MA/resume-grill-agent/blob/main/THIRD_PARTY.md" target="_blank" rel="noopener noreferrer">来源与许可声明</a></li>
-          <li><a href="https://linux.do/" target="_blank" rel="noopener noreferrer">LINUX DO 社区</a></li>
-        </ul>
-      </div>
+      <nav aria-label="使用文档">
+        <h3>使用文档</h3>
+        <a href="https://github.com/MIU-MA/resume-grill-agent/blob/main/docs/dsh.md" target="_blank" rel="noopener noreferrer">DSH 安装指南</a>
+        <a href="https://github.com/MIU-MA/resume-grill-agent/blob/main/docs/boss.md" target="_blank" rel="noopener noreferrer">BOSS 投递说明</a>
+        <a href="https://github.com/MIU-MA/resume-grill-agent/blob/main/docs/browser-forms.md" target="_blank" rel="noopener noreferrer">官网代填说明</a>
+        <a href="https://github.com/MIU-MA/resume-grill-agent/blob/main/docs/mcp.md" target="_blank" rel="noopener noreferrer">MCP 与本机面板</a>
+      </nav>
+      <nav aria-label="项目链接">
+        <h3>项目链接</h3>
+        <a href="https://github.com/MIU-MA/resume-grill-agent/releases/latest" target="_blank" rel="noopener noreferrer">下载插件</a>
+        <a href="https://github.com/MIU-MA/resume-grill-agent" target="_blank" rel="noopener noreferrer">插件源码</a>
+        <a href="https://github.com/MIU-MA/resume-grill-agent/blob/main/docs/development.md" target="_blank" rel="noopener noreferrer">开发约定</a>
+        <a href="https://github.com/MIU-MA/resume-grill-agent/blob/main/THIRD_PARTY.md" target="_blank" rel="noopener noreferrer">来源与许可</a>
+      </nav>
+      <nav aria-label="更多">
+        <h3>更多</h3>
+        <a href="https://resume-grill.vercel.app/" target="_blank" rel="noopener noreferrer">独立网页版 ↗</a>
+        <a href="https://github.com/MIU-MA/resume-grill" target="_blank" rel="noopener noreferrer">网页版源码</a>
+        <a href="https://linux.do/" target="_blank" rel="noopener noreferrer">LINUX DO 社区</a>
+      </nav>
     </div>
   </footer>
 
-  <!-- 截图放大预览弹层 -->
-  <div id="lightbox" class="lightbox" hidden role="dialog" aria-modal="true" aria-label="工作台截图大图">
-    <div class="lightbox-mask" id="lightbox-mask"></div>
+  <dialog id="lightbox" aria-labelledby="lightbox-title">
     <div class="lightbox-dialog">
       <div class="lightbox-head">
-        <span id="lightbox-title">工作台界面预览</span>
-        <button type="button" id="lightbox-close" class="rg-btn rg-btn-sm">关闭 [ESC]</button>
+        <span id="shot-number" aria-live="polite"></span>
+        <strong id="lightbox-title"></strong>
+        <button type="button" id="lightbox-close" class="rg-btn" autofocus>关闭 <kbd>Esc</kbd></button>
       </div>
-      <img id="lightbox-img" src="assets/screenshots/dsh-overview.png" alt="放大的工作台截图" />
+      <div class="lightbox-view" tabindex="0" aria-label="截图，放大后可滚动查看">
+        <img id="lightbox-img" alt="" draggable="false" />
+      </div>
+      <div class="lightbox-tools">
+        <button type="button" id="prev-shot" class="rg-btn" aria-label="上一张截图">←</button>
+        <button type="button" id="zoom-out" class="rg-btn" aria-label="缩小截图">−</button>
+        <button type="button" id="toggle-size" class="rg-btn">查看原图</button>
+        <button type="button" id="zoom-in" class="rg-btn" aria-label="放大截图">+</button>
+        <button type="button" id="next-shot" class="rg-btn" aria-label="下一张截图">→</button>
+      </div>
     </div>
-  </div>
-
-  <!-- 复制提示 -->
-  <div id="copy-toast" class="copy-toast" role="status" aria-live="polite" hidden>
-    已复制到剪贴板
-  </div>
-
-  <script src="app.js"></script>
+  </dialog>
+  <div id="copy-toast" role="status" aria-live="polite" hidden></div>
 </body>
 </html>

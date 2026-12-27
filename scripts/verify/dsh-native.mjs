@@ -1,4 +1,5 @@
 import { chromium } from "playwright-core";
+import { load } from "cheerio";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdtemp, writeFile, mkdir, rm, readFile } from "node:fs/promises";
@@ -48,6 +49,21 @@ async function openSettings(page) {
     await page.getByRole("menuitem", { name: /^设置/ }).click();
   }
 }
+
+async function verifyWebsitePreview(workbench) {
+  const site = load(await readFile(new URL("../../website/index.html", import.meta.url), "utf8"));
+  const tabs = await workbench.locator(".rg-workbench-nav button").allTextContents();
+  // The mail tab adds the current pending count. The website uses the stable tab name.
+  assert.deepEqual(
+    site(".sc-tab").toArray().map((tab) => site(tab).text().trim()),
+    tabs.map((label) => label.trim().replace(/\s+\d+$/, "")),
+    "展示页的工作台入口应与 DSH 的默认页签和顺序一致",
+  );
+  const counts = await workbench.locator(".rg-overview-counts .rg-count-label").allTextContents();
+  const description = site(".hero-capture img").attr("alt");
+  assert.ok(counts.length && description?.includes(counts.join("、")), "展示页首图应描述 DSH 总览的实际统计项");
+}
+
 try {
   const installStarted = Date.now();
   const previous = process.env.RESUME_PREVIOUS_PLUGIN_SPEC;
@@ -525,6 +541,7 @@ try {
   await full.getByRole("button", { name: "总览", exact: true }).click();
   await full.getByRole("region", { name: "求职总览", exact: true }).waitFor();
   await full.locator(".rg-overview-actions .rg-primary:enabled").waitFor();
+  await verifyWebsitePreview(full);
   assert.equal(await full.locator(".rg-overview-grid").evaluate((grid) =>
     getComputedStyle(grid).gridTemplateColumns.trim().split(/\s+/).length,
   ), 2, "宽版总览应使用双列");

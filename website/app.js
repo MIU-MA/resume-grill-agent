@@ -1,181 +1,271 @@
-(function () {
+(() => {
   "use strict";
 
-  // --------------------------------------------------------------------------
-  // 1. 主题模式：默认完全跟随浏览器 prefers-color-scheme，支持手动切换（跟随系统 / 浅色 / 深色）
-  // --------------------------------------------------------------------------
   const root = document.documentElement;
-  const themeBtn = document.getElementById("theme-btn");
-  const themeIcon = document.getElementById("theme-icon");
-  const themeText = document.getElementById("theme-text");
+  const byId = (id) => document.getElementById(id);
+  const all = (selector) => Array.from(document.querySelectorAll(selector));
 
-  const modes = ["system", "light", "dark"];
-  const modeMeta = {
-    system: { label: "跟随系统", icon: "#px-theme-auto" },
-    light: { label: "浅色", icon: "#px-sun" },
-    dark: { label: "深色", icon: "#px-moon" }
-  };
+  // 主题与窄屏导航共用顶栏，同一时间只展开一个菜单。
+  const picker = document.querySelector(".theme-picker");
+  const menu = byId("menu-btn");
+  const nav = byId("navigation");
+  const compact = matchMedia("(max-width: 1079px)");
 
-  let currentMode = "system";
-
-  try {
-    localStorage.removeItem("rg-site-theme");
-    const saved = localStorage.getItem("rg-theme-mode");
-    if (saved === "light" || saved === "dark" || saved === "system") {
-      currentMode = saved;
-    }
-  } catch {
-    // 忽略本地存储受限场景
+  function setMenu(open) {
+    menu.setAttribute("aria-expanded", String(open));
+    menu.setAttribute("aria-label", open ? "关闭导航" : "打开导航");
+    if (open) picker.open = false;
   }
 
-  function applyThemeMode(mode) {
-    currentMode = mode;
-    if (mode === "system") {
-      root.removeAttribute("data-theme");
-    } else {
-      root.setAttribute("data-theme", mode);
-    }
-
-    const meta = modeMeta[mode] || modeMeta.system;
-    if (themeText) themeText.textContent = meta.label;
-    if (themeIcon) themeIcon.setAttribute("href", meta.icon);
-
-    try {
-      if (mode === "system") {
-        localStorage.removeItem("rg-theme-mode");
-      } else {
-        localStorage.setItem("rg-theme-mode", mode);
-      }
-    } catch {
-      // 忽略本地存储受限场景
-    }
-  }
-
-  applyThemeMode(currentMode);
-
-  if (themeBtn) {
-    themeBtn.addEventListener("click", () => {
-      const next = modes[(modes.indexOf(currentMode) + 1) % modes.length];
-      applyThemeMode(next);
-    });
-  }
-
-  // --------------------------------------------------------------------------
-  // 2. 工作台界面预览切换与大图弹层
-  // --------------------------------------------------------------------------
-  const showcaseImg = document.getElementById("showcase-img");
-  const showcaseTitle = document.getElementById("showcase-title");
-  const showcaseDesc = document.getElementById("showcase-desc");
-  const zoomShotBtn = document.getElementById("zoom-shot-btn");
-
-  const lightbox = document.getElementById("lightbox");
-  const lightboxMask = document.getElementById("lightbox-mask");
-  const lightboxClose = document.getElementById("lightbox-close");
-  const lightboxImg = document.getElementById("lightbox-img");
-  const lightboxTitle = document.getElementById("lightbox-title");
-
-  document.querySelectorAll(".sc-tab").forEach((tab) => {
-    tab.addEventListener("click", () => {
-      const shot = tab.getAttribute("data-shot");
-      const title = tab.getAttribute("data-title");
-      const desc = tab.getAttribute("data-desc");
-
-      document.querySelectorAll(".sc-tab").forEach((t) => {
-        const active = t === tab;
-        t.classList.toggle("active", active);
-        t.setAttribute("aria-selected", String(active));
-      });
-
-      if (showcaseImg && shot) {
-        showcaseImg.src = shot;
-        showcaseImg.alt = title || "Resume Grill 工作台截图";
-      }
-      if (showcaseTitle && title) showcaseTitle.textContent = title;
-      if (showcaseDesc && desc) showcaseDesc.textContent = desc;
-    });
+  menu.addEventListener("click", () => setMenu(menu.getAttribute("aria-expanded") !== "true"));
+  nav.addEventListener("click", () => setMenu(false));
+  compact.addEventListener("change", () => setMenu(false));
+  picker.addEventListener("toggle", () => {
+    if (picker.open) setMenu(false);
   });
-
-  function closeLightbox() {
-    if (lightbox) lightbox.hidden = true;
+  function closeOutside(event) {
+    if (!picker.contains(event.target)) picker.open = false;
+    if (!nav.contains(event.target) && !menu.contains(event.target)) setMenu(false);
   }
-
-  if (zoomShotBtn && lightbox && lightboxImg) {
-    zoomShotBtn.addEventListener("click", () => {
-      if (showcaseImg) {
-        lightboxImg.src = showcaseImg.src;
-        lightboxImg.alt = showcaseImg.alt;
-      }
-      if (lightboxTitle && showcaseTitle) {
-        lightboxTitle.textContent = showcaseTitle.textContent;
-      }
-      lightbox.hidden = false;
-    });
-  }
-
-  if (lightboxClose) lightboxClose.addEventListener("click", closeLightbox);
-  if (lightboxMask) lightboxMask.addEventListener("click", closeLightbox);
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && lightbox && !lightbox.hidden) {
-      closeLightbox();
+  document.addEventListener("click", closeOutside);
+  document.addEventListener("focusin", closeOutside);
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (picker.open) {
+      picker.open = false;
+      byId("theme-btn").focus();
+    } else if (menu.getAttribute("aria-expanded") === "true") {
+      setMenu(false);
+      menu.focus();
     }
   });
 
-  // --------------------------------------------------------------------------
-  // 3. 安装说明与 MCP 配置标签页切换
-  // --------------------------------------------------------------------------
-  document.querySelectorAll(".inst-tab").forEach((tab) => {
-    tab.addEventListener("click", () => {
-      const paneKey = tab.getAttribute("data-pane");
-      document.querySelectorAll(".inst-tab").forEach((t) => {
-        const active = t === tab;
-        t.classList.toggle("active", active);
-        t.setAttribute("aria-selected", String(active));
-      });
-      document.querySelectorAll(".inst-body").forEach((body) => {
-        const isMatch = body.id === `pane-${paneKey}`;
-        body.classList.toggle("active", isMatch);
-        body.hidden = !isMatch;
-      });
-    });
-  });
-
-  // --------------------------------------------------------------------------
-  // 4. 代码块一键复制
-  // --------------------------------------------------------------------------
-  const toast = document.getElementById("copy-toast");
-  let toastTimer = null;
-
-  function showCopyToast(text) {
-    if (!toast) return;
-    toast.textContent = text;
-    toast.hidden = false;
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      toast.hidden = true;
-    }, 2000);
+  const modes = all(".theme-options button");
+  function applyTheme(mode) {
+    if (mode === "system") delete root.dataset.theme;
+    else root.dataset.theme = mode;
+    for (const button of modes) {
+      const selected = button.dataset.mode === mode;
+      button.setAttribute("aria-pressed", String(selected));
+      if (selected) {
+        const label = "主题设置，当前" + button.textContent.trim();
+        byId("theme-btn").setAttribute("aria-label", label);
+        byId("theme-btn").title = label;
+        byId("theme-icon").setAttribute("href", button.querySelector("use").getAttribute("href"));
+      }
+    }
   }
-
-  document.querySelectorAll(".copy-trigger").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const targetId = btn.getAttribute("data-target");
-      const pre = targetId ? document.getElementById(targetId) : null;
-      if (!pre) return;
-      const content = (pre.textContent || "").trim();
-
+  applyTheme(root.dataset.theme || "system");
+  for (const button of modes) {
+    button.addEventListener("click", () => {
+      const mode = button.dataset.mode;
+      applyTheme(mode);
+      picker.open = false;
+      byId("theme-btn").focus();
       try {
-        await navigator.clipboard.writeText(content);
-        showCopyToast("已复制到剪贴板");
-      } catch {
-        const area = document.createElement("textarea");
-        area.value = content;
-        area.style.position = "fixed";
-        area.style.opacity = "0";
-        document.body.appendChild(area);
-        area.select();
-        document.execCommand("copy");
-        document.body.removeChild(area);
-        showCopyToast("已复制到剪贴板");
-      }
+        if (mode === "system") localStorage.removeItem("rg-theme-mode");
+        else localStorage.setItem("rg-theme-mode", mode);
+      } catch { /* 禁用存储时仍允许本页切换。 */ }
     });
+  }
+
+  // 选项卡共用一套键盘和焦点规则。无脚本时保留全部截图和安装说明。
+  function selectTab(tab) {
+    for (const item of tab.parentElement.children) {
+      const active = item === tab;
+      item.setAttribute("aria-selected", String(active));
+      item.tabIndex = active ? 0 : -1;
+      byId(item.getAttribute("aria-controls")).hidden = !active;
+    }
+  }
+  for (const group of all('[role="tablist"]')) {
+    const tabs = Array.from(group.children);
+    selectTab(group.querySelector('[aria-selected="true"]'));
+    tabs.forEach((tab, index) => {
+      tab.addEventListener("click", () => selectTab(tab));
+      tab.addEventListener("keydown", (event) => {
+        const last = tabs.length - 1;
+        const positions = {
+          ArrowRight: index === last ? 0 : index + 1,
+          ArrowLeft: index === 0 ? last : index - 1,
+          Home: 0, End: last,
+        };
+        const next = tabs[positions[event.key]];
+        if (!next) return;
+        event.preventDefault();
+        selectTab(next);
+        next.focus();
+      });
+    });
+  }
+  function openInstallGuide(tab) {
+    selectTab(tab);
+    tab.focus({ preventScroll: true });
+    byId("install").scrollIntoView();
+  }
+  for (const link of all('a[href="#install"], a[data-install]')) {
+    link.addEventListener("click", (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      if (link.dataset.install) {
+        event.preventDefault();
+        openInstallGuide(byId("install-" + link.dataset.install));
+      } else selectTab(byId("install-dsh"));
+    });
+  }
+
+  const anchors = all('.site-nav a[href^="#"]');
+  const sections = anchors.map((link) => byId(link.hash.slice(1)));
+  let marked = -1;
+  function markSection() {
+    const marker = Math.min(180, innerHeight / 3);
+    const current = sections.findIndex((section) => {
+      const { top, bottom } = section.getBoundingClientRect();
+      return top <= marker && bottom > marker;
+    });
+    if (current === marked) return;
+    marked = current;
+    anchors.forEach((link, index) => {
+      if (index === current) link.setAttribute("aria-current", "location");
+      else link.removeAttribute("aria-current");
+    });
+  }
+  window.addEventListener("scroll", markSection, { passive: true });
+  window.addEventListener("resize", markSection);
+
+  // 浏览器不能打开模态框时，原图链接仍可用。
+  const dialog = byId("lightbox");
+  const shots = all(".shot-button, .detail-shot");
+  let opener;
+  const view = dialog.querySelector(".lightbox-view");
+  const picture = byId("lightbox-img");
+  const size = byId("toggle-size");
+  const less = byId("zoom-out");
+  const more = byId("zoom-in");
+  let current = 0;
+  let scale = 1;
+  let fit = 1;
+
+  // 只改变浏览器内的显示尺寸。放大时保留中心位置，或直接对准点击处。
+  function zoom(next, x = view.clientWidth / 2, y = view.clientHeight / 2) {
+    const link = shots[current];
+    const image = link.querySelector("img");
+    const width = Number(image?.getAttribute("width") || link.dataset.width);
+    const height = Number(image?.getAttribute("height") || link.dataset.height);
+    const bounds = view.getBoundingClientRect();
+    const start = picture.getBoundingClientRect();
+    const focusX = (x + bounds.left - start.left) / scale;
+    const focusY = (y + bounds.top - start.top) / scale;
+    fit = Math.min(bounds.width / width, bounds.height / height, 1);
+    scale = Math.min(2, Math.max(fit, next));
+    picture.style.width = width * scale + "px";
+    picture.style.aspectRatio = width + " / " + height;
+    view.classList.toggle("full-size", scale > fit);
+    size.textContent = scale > fit ? "适应窗口" : fit < 1 ? "查看原图" : "放大查看";
+    size.title = "当前缩放 " + Math.round(scale * 100) + "%";
+    less.disabled = scale <= fit;
+    more.disabled = scale >= 2;
+    view.scrollTo(focusX * scale - view.clientWidth / 2, focusY * scale - view.clientHeight / 2);
+  }
+  function showShot(index) {
+    current = (index + shots.length) % shots.length;
+    const link = shots[current];
+    const image = link.querySelector("img");
+    if (opener.closest("#screens")) selectTab(byId(link.closest("figure").getAttribute("aria-labelledby")));
+    byId("lightbox-title").textContent = link.dataset.title;
+    byId("shot-number").textContent = (current + 1) + " / " + shots.length;
+    picture.alt = image?.alt || link.dataset.title;
+    picture.src = link.href;
+    if (!dialog.open) dialog.showModal();
+    // 窄屏以原始大小定位到工作区，仍可滑动回左侧的 DSH 导航栏。
+    const narrow = matchMedia("(max-width: 700px)").matches;
+    zoom(narrow ? 1 : 0);
+    view.scrollTo(narrow ? Number(link.dataset.startX || 0) : 0, 0);
+  }
+  for (const link of [...shots, ...all(".hero-capture, .feature-grid a")]) {
+    const index = shots.findIndex((shot) => shot.getAttribute("href") === link.getAttribute("href"));
+    if (index < 0) continue;
+    link.setAttribute("aria-haspopup", "dialog");
+    link.addEventListener("click", (event) => {
+      if (!dialog.showModal || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      opener = link;
+      showShot(index);
+    });
+  }
+  byId("lightbox-close").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
   });
+  dialog.addEventListener("close", () => {
+    const target = opener?.getClientRects().length ? opener : shots[current];
+    target.focus({ preventScroll: true });
+    opener = null;
+  });
+  byId("prev-shot").addEventListener("click", () => showShot(current - 1));
+  byId("next-shot").addEventListener("click", () => showShot(current + 1));
+  dialog.addEventListener("keydown", (event) => {
+    if (event.target === view && scale > fit) return;
+    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+      event.preventDefault();
+      showShot(current + (event.key === "ArrowLeft" ? -1 : 1));
+    }
+  });
+  function toggleZoom(x, y) {
+    zoom(scale > fit ? 0 : fit < 1 ? 1 : 1.5, x, y);
+  }
+  less.addEventListener("click", () => zoom(scale / 1.35));
+  more.addEventListener("click", () => zoom(scale * 1.35));
+  size.addEventListener("click", () => toggleZoom());
+  picture.addEventListener("click", (event) => {
+    const bounds = view.getBoundingClientRect();
+    toggleZoom(event.clientX - bounds.left, event.clientY - bounds.top);
+  });
+  window.addEventListener("resize", () => {
+    if (dialog.open) zoom(scale === fit ? 0 : scale);
+  });
+
+  let toastTimer;
+  function notify(message, duration) {
+    const toast = byId("copy-toast");
+    clearTimeout(toastTimer);
+    toast.textContent = message;
+    toast.hidden = false;
+    toastTimer = setTimeout(() => { toast.hidden = true; }, duration);
+  }
+  async function copyCode(pre) {
+    try {
+      await navigator.clipboard.writeText(pre.textContent);
+      return true;
+    } catch {
+      // file://、非安全上下文或被拒绝时，保留原文选区供手动复制。
+      const selection = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(pre);
+      selection.removeAllRanges();
+      selection.addRange(range);
+      try {
+        if (!document.execCommand("copy")) return false;
+        selection.removeAllRanges();
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  }
+  for (const button of all(".copy-trigger")) {
+    const target = byId(button.dataset.target);
+    button.addEventListener("click", async () => {
+      if (await copyCode(target)) notify("已复制到剪贴板", 2000);
+      else notify("浏览器未允许复制，请手动复制已选中的内容。", 5500);
+    });
+  }
+
+  root.classList.add("js");
+  function followGuideHash() {
+    const pane = byId(location.hash.slice(1));
+    if (pane?.matches(".inst-body")) openInstallGuide(byId(pane.getAttribute("aria-labelledby")));
+  }
+  window.addEventListener("hashchange", followGuideHash);
+  followGuideHash();
+  markSection();
 })();
