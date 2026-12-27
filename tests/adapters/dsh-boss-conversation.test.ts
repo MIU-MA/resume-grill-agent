@@ -154,6 +154,68 @@ test("工作台启动和默认设置只接受根会话的直接用户操作", as
   assert.match((await invoke("去 BOSS 投前端开发，只考虑每周到岗四天的岗位")).text, /请明确这轮/);
 });
 
+test("新版 DSH 通过实时主会话保存默认目标，服务缺失、子会话或旧身份不能授权", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "dsh-boss-root-"));
+  const store = new Store(directory);
+  t.after(async () => { store.close(); await rm(directory, {recursive: true, force: true}); });
+  const workspace = new Workspace(store, undefined, undefined, ["boss"]);
+  const resume = await workspace.createResume("主简历", "项目经历\n参与前端开发");
+  const root = { session: { id: randomUUID(), firstLiveSeq: 0, eventAt: () => undefined, snapshotEvents: () => [] },
+    inject: () => {} };
+  const child = { ...root, session: { ...root.session, id: randomUUID() } };
+  let initiator: unknown;
+  let detached = false;
+  let dispose!: () => void;
+  let bind!: () => void;
+  let command!: (args: {rawInput: string; agent: typeof root; signal: AbortSignal}) =>
+    Promise<{kind: string; text: string}>;
+  mount({
+    agents: { get: id => [root, child].find(a => a.session.id === id), currentInitiator: () => initiator },
+    inject(services, register) {
+      assert.deepEqual(services, ["subagents"]);
+      bind = () => register({
+        subagents: { rootOf: () => {
+          if (detached) throw new Error("no active runtime owner");
+          return root;
+        } },
+        effect: fn => { dispose = fn(); },
+      });
+    },
+    tools: { register: () => () => {} },
+    commands: { register: spec => { command = spec.handler; return () => {}; } },
+    systemPrompt: { section: () => () => {} },
+    effect: effect => effect(),
+  }, workspace);
+  const invoke = (rawInput: string, agent = root) => command({rawInput, agent, signal: new AbortController().signal});
+  const save = JSON.stringify({action:"boss-autopilot-default", surface:"workbench", strategy:"broad",
+    target:{directions:["前端开发"], preferences:"上海优先", resumeId:resume.id}});
+  const denied = /主会话的 BOSS 工作台/;
+  assert.match((await invoke(save)).text, denied);
+  bind();
+  for (const action of ["boss-autopilot-start", "boss-autopilot-default", "boss-autopilot-resume"]) {
+    const input = JSON.stringify({...JSON.parse(save), action});
+    assert.match((await invoke(input, child)).text, denied);
+    assert.match((await invoke(input, {...root})).text, denied);
+    assert.match((await invoke(input, {...root, session:{...root.session}})).text, denied);
+    initiator = root;
+    assert.match((await invoke(input)).text, denied);
+    initiator = undefined;
+  }
+  detached = true;
+  assert.match((await invoke(save)).text, denied);
+  detached = false;
+  assert.equal(store.list("goal").length, 0);
+  assert.equal((await invoke(save)).kind, "success");
+  const view = bossView(workspace);
+  assert.equal(view.defaultStrategy, "broad");
+  assert.equal(view.goals.find(g => g.id === view.defaultGoalId)?.preferences, "上海优先");
+  assert.match((await invoke("查看BOSS投递进度")).text, /没有 BOSS 自动投递记录/);
+  assert.match((await invoke("查看BOSS投递进度", child)).text, /DSH 主会话/);
+  dispose();
+  assert.match((await invoke(save)).text, denied);
+  assert.equal(store.list("boss-autopilot").length, 0);
+});
+
 test("未保存目标时，用户原话经挂载的命令启动一轮，工作台和恢复视图读取同一轮", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "dsh-boss-chat-"));
   const store = new Store(directory);
@@ -176,22 +238,25 @@ test("未保存目标时，用户原话经挂载的命令启动一轮，工作�
   } as unknown as BossExecutor);
 
   const history: any[] = [];
-  const session = {firstLiveSeq: 0, eventAt: (seq: number) => history[seq],
+  const session = {id: randomUUID(), firstLiveSeq: 0, eventAt: (seq: number) => history[seq],
     snapshotEvents: (from: number, to: number) => history.slice(from, to)};
   const worker = new BossAutopilot(workspace);
   let startedRun: string | undefined;
   const root = {session, inject() { startedRun = worker.status()?.id; }};
   let listen!: (source: typeof session, event: any) => void;
+  let dispose!: () => void;
   type Result = {kind: string; text: string};
   let command!: (input: {rawInput: string; agent: typeof root; signal: AbortSignal}) => Promise<Result>;
   const calls: Promise<Result>[] = [];
   mount({
-    agents: {roots: () => [root], currentInitiator: () => undefined},
+    agents: {get: id => id === session.id ? root : undefined, currentInitiator: () => undefined},
+    inject: (_services, bind) => bind({subagents: {rootOf: () => root}, effect: fn => { dispose = fn(); }}),
     on: (_name, callback) => { listen = callback; return () => {}; },
     commands: {
       register(spec) { command = spec.handler; return () => {}; },
       async execute(agent, line, _attachments, signal) {
         assert.ok(line.startsWith("/resume-grill "));
+        assert.strictEqual(agent, root);
         const result = command({rawInput: line.slice("/resume-grill ".length), agent, signal});
         calls.push(result);
         return result;
@@ -226,6 +291,13 @@ test("未保存目标时，用户原话经挂载的命令启动一轮，工作�
     agent: root, signal: new AbortController().signal});
   await setImmediate();
   assert.deepEqual(JSON.parse(restored.text).automatic, view);
+  const queued = {...event, seq: history.length, data: {inserted: [
+    {...message, source: {kind: "user", rpcId: randomUUID()}},
+  ]}};
+  history.push(queued);
+  listen(session, queued);
+  dispose();
+  await setImmediate();
   assert.equal(calls.length, 1);
   assert.equal(store.list("boss-autopilot").length, 1);
   assert.deepEqual(requests, ["/search"]);

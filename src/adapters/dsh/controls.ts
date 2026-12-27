@@ -1,5 +1,13 @@
 import { brandName } from "./branding.js";
 import type { bossProgressView } from "./views.js";
+import type { CompositionInput, CompositionSeed } from "../../domain/resume-composition.js";
+
+type PreviewFile = { id: string; path: string; size: number; sha256: string };
+export type ComposerControls = {
+  load: (sourceId: string | undefined, signal: AbortSignal) => Promise<CompositionSeed>;
+  preview: (draft: CompositionInput, signal: AbortSignal) => Promise<{ url: string; pdfHash: string }>;
+  create: (draft: CompositionInput, pdfHash?: string) => Promise<string>;
+};
 
 export type ReadBossProgress = () => Promise<ReturnType<typeof bossProgressView>>;
 
@@ -33,9 +41,11 @@ export function nativeCommandError(input: unknown, message: string) {
 }
 
 export function nativeControls(ctx: any, sessionId: string, surface?: string) {
-  const readResumeImage: ReadResumeImage = async ({ path, size, sha256 }, signal) => {
-    if (!Number.isInteger(size) || size <= 0 || size > 5 * 1024 * 1024)
-      throw new Error("简历图片大小无效。");
+  const readBytes = async ({ path, size, sha256 }: Omit<PreviewFile, "id">, signal: AbortSignal, composing = false) => {
+    const limit = composing ? 20 : 5;
+    const changed = composing ? "排版预览已变化，请重新预览。" : "投递简历图片已变化，请重新准备投递。";
+    if (!Number.isInteger(size) || size <= 0 || size > limit * 1024 * 1024)
+      throw new Error(composing ? "排版预览大小无效。" : "简历图片大小无效。");
     const files = ctx.remote.workspaceFiles;
     if (!files?.readBytes) throw new Error("当前 DSH 不支持文件预览。");
     const bytes = new Uint8Array(size);
@@ -46,20 +56,50 @@ export function nativeControls(ctx: any, sessionId: string, surface?: string) {
       const result = await files.readBytes(sessionId, path, {
         range: { offset, length },
       }, signal);
-      if (!result.ok) throw new Error("本机简历图片无法读取，请重新准备投递。");
+      if (!result.ok) throw new Error(composing ? "本机排版资料无法读取，请重试。" : "本机简历图片无法读取，请重新准备投递。");
       const { data, eof } = result.value;
       if (data.length !== length || (offset + length === size) !== eof ||
           (version !== undefined && result.value.version !== version))
-        throw new Error("投递简历图片已变化，请重新准备投递。");
+        throw new Error(changed);
       version = result.value.version;
       bytes.set(data, offset);
       offset += length;
     }
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
     if (Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("") !== sha256)
-      throw new Error("投递简历图片内容已变化。");
+      throw new Error(composing ? changed : "投递简历图片内容已变化。");
     signal.throwIfAborted();
-    return URL.createObjectURL(new Blob([bytes], { type: "image/png" }));
+    return bytes;
+  };
+  const readResumeImage: ReadResumeImage = async (file, signal) =>
+    URL.createObjectURL(new Blob([await readBytes(file, signal)], { type: "image/png" }));
+  const compose = async (request: unknown) => {
+    const response = await ctx.remote.commands.execute(sessionId, "/resume-grill-compose " + JSON.stringify(request), []);
+    if (!response.ok) throw new Error(response.error.message);
+    const result = response.value?.result;
+    if (result?.kind !== "success") throw new Error(result?.text ?? "工作台未返回排版结果。");
+    return JSON.parse(result.text);
+  };
+  const transfer = async (file: PreviewFile, signal: AbortSignal) => {
+    try {
+      return await readBytes(file, signal, true);
+    } finally {
+      void compose({ action: "release", id: file.id }).catch(() => {});
+    }
+  };
+  const composer: ComposerControls = {
+    async load(sourceId, signal) {
+      const { file } = await compose({ action: "load", sourceId });
+      return JSON.parse(new TextDecoder().decode(await transfer(file, signal)));
+    },
+    async preview(draft, signal) {
+      const { file, pdfHash } = await compose({ action: "preview", draft });
+      const bytes = await transfer(file, signal);
+      return { url: URL.createObjectURL(new Blob([bytes], { type: "image/png" })), pdfHash };
+    },
+    async create(draft, pdfHash) {
+      return (await compose({ action: "create", draft, pdfHash })).resumeId;
+    },
   };
   const act = async (input: unknown) => {
     const response = await ctx.remote.commands.execute(
@@ -74,6 +114,7 @@ export function nativeControls(ctx: any, sessionId: string, surface?: string) {
     return JSON.parse(result.text);
   };
   return {
+    composer,
     readResumeImage,
     act,
     readBossProgress: () => act({ action: "boss-autopilot-tick" }),

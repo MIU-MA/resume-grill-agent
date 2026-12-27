@@ -1,0 +1,199 @@
+/* Resume Grill new-resume dialog, scoped to its native DSH surface. */
+@font-face {
+  font-family: "RG Inter";
+  src: url(data:font/woff2;base64,__INTER_WOFF2__) format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+.rg-native .rg-composer {
+  --color-surface: light-dark(#fff, var(--dsw-alias-bg-base, #242629));
+  --color-surface-soft: light-dark(#f7f7f5, #313437);
+  --color-surface-hover: light-dark(#eeefec, #3b4046);
+  --color-text-primary: light-dark(#282d33, var(--dsw-alias-label-primary, #f1f3f4));
+  --color-text-secondary: light-dark(#474f58, #d4d9e1);
+  --color-text-tertiary: light-dark(#6b7480, #b1bac4);
+  --color-line: light-dark(#e5e5df, var(--dsw-alias-border-l2, #40464b));
+  --color-line-strong: light-dark(#c5c7c1, var(--dsw-alias-border-l4, #626972));
+  --color-brand: light-dark(#343b45, #d9e2ee);
+  --color-brand-hover: light-dark(#242b34, #f1f4f8);
+  --color-info: light-dark(#315f88, #98c6ef);
+  --color-danger: light-dark(#ae4037, #f9a09b);
+  --text-aux: 11px;
+  --text-meta: 12px;
+  --text-label: 13px;
+  --text-body: 14px;
+  --text-section: 16px;
+  position: fixed;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  width: max-content;
+  max-width: none;
+  max-height: none;
+  min-height: 0;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  font: 400 var(--text-body)/1.7 "RG Inter", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-synthesis: none;
+  text-align: left;
+  text-rendering: optimizeLegibility;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.rg-native .rg-composer, .rg-native .rg-composer * { box-sizing: border-box; }
+.rg-native .rg-composer::backdrop { background: rgb(0 0 0 / .3); }
+.rg-native .rg-composer[open] { display: flex; flex-direction: column; }
+.rg-native .rg-composer.rg-new-resume {
+  width: min(820px, calc(100vw - 24px));
+  max-height: 92dvh;
+  border: 1px solid var(--color-line);
+  box-shadow: 0 20px 25px -5px #0001, 0 8px 10px -6px #0001;
+}
+.rg-native .rg-composer :is(section, header, footer, h2, h3, p, form, details, summary, label, pre) {
+  margin: 0; padding: 0; font: inherit; letter-spacing: 0; color: inherit; background: transparent; border: 0;
+}
+.rg-native .rg-composer button {
+  margin: 0; padding: 0; border: 0; border-radius: 0; min-width: 0;
+  font: inherit; font-size: var(--text-label); line-height: 1.5; color: inherit; background: transparent;
+}
+.rg-native .rg-composer button:disabled { opacity: .4; cursor: not-allowed; }
+.rg-native .rg-composer :is(button, input, textarea, select, summary):focus-visible { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+.rg-native .rg-composer .rg-compose-header .rg-compose-close:focus { outline: 2px solid var(--color-brand); outline-offset: 2px; }
+.rg-native .rg-composer button:is(.rg-compose-primary, .rg-compose-secondary, .rg-compose-ghost) {
+  display: inline-flex; justify-content: center; align-items: center; gap: 8px; padding: 0 16px;
+  height: 36px; font-weight: 500; white-space: nowrap; color: var(--color-text-secondary);
+}
+.rg-native .rg-composer button.rg-compose-secondary { border: 1px solid var(--color-line); background: var(--color-surface); }
+.rg-native .rg-composer button:is(.rg-compose-secondary, .rg-compose-ghost, .rg-compose-close):not(:disabled):hover { background: var(--color-surface-hover); }
+.rg-native .rg-composer button.rg-compose-primary { color: var(--color-surface); background: var(--color-brand); }
+.rg-native .rg-composer button.rg-compose-primary:not(:disabled):hover { background: var(--color-brand-hover); }
+.rg-native .rg-composer button.rg-compose-close { display: grid; place-items: center; flex: none; }
+.rg-native .rg-composer [hidden] { display: none !important; }
+.rg-native .rg-composer [role="alert"] { color: var(--color-danger); }
+.rg-native .rg-composer .rg-compose-load { padding: 24px; }
+.rg-native .rg-composer .rg-compose-header,
+.rg-native .rg-composer .rg-compose-footer {
+  display: flex; align-items: flex-start; justify-content: space-between; flex: none; gap: 16px;
+  padding: 16px 24px; border-bottom: 1px solid var(--color-line);
+}
+.rg-native .rg-composer .rg-compose-header h2 { font-weight: 600; }
+.rg-native .rg-composer .rg-compose-header p { margin-top: 4px; color: var(--color-text-secondary); }
+.rg-native .rg-composer .rg-compose-reset { flex: none; margin-left: auto; color: var(--color-text-secondary); }
+.rg-native .rg-composer .rg-compose-reset:hover { text-decoration: underline; }
+.rg-native .rg-composer form { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+.rg-native .rg-composer .rg-compose-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 20px 24px; }
+.rg-native .rg-composer .rg-compose-body > * + * { margin-top: 20px; }
+.rg-native .rg-composer h3 { font-weight: 500; }
+.rg-native .rg-composer .rg-compose-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.rg-native .rg-composer label { display: flex; flex-direction: column; gap: 6px; font-size: var(--text-label); line-height: 1.5; color: var(--color-text-secondary); }
+.rg-native .rg-composer label :is(input, select, textarea) {
+  display: block; margin: 0; width: 100%; min-width: 0; max-width: none; border: 1px solid var(--color-line-strong);
+  border-radius: 0; background: var(--color-surface); color: var(--color-text-primary); padding: 8px 10px; font: inherit;
+}
+.rg-native .rg-composer .rg-compose-body select {
+  height: 32px; padding: 0 28px 0 10px; border: 1px solid var(--color-line-strong); border-radius: 0;
+  background-color: var(--color-surface); color: var(--color-text-primary); font: inherit; font-size: var(--text-label);
+  line-height: 30px; appearance: none; background-repeat: no-repeat; background-position: right 8px center;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='m3 4.5 3 3 3-3' fill='none' stroke='%236b7480' stroke-width='1.2'/%3E%3C/svg%3E");
+}
+.rg-native .rg-composer label textarea { min-height: 96px; resize: vertical; }
+.rg-native .rg-composer label input, .rg-native .rg-composer .rg-compose-body label select { height: 36px; }
+.rg-native .rg-composer .rg-compose-body label select { background-image: none; line-height: 1.5; padding: 8px 28px 8px 10px; }
+.rg-native .rg-composer .rg-description { grid-column: 1 / -1; }
+.rg-native .rg-composer .rg-description textarea { min-height: 112px; }
+.rg-native .rg-composer .rg-compose-photos { margin-top: 16px; color: var(--color-text-secondary); }
+.rg-native .rg-composer .rg-compose-photos select { width: auto; max-width: 100%; }
+.rg-native .rg-composer .rg-compose-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.rg-native .rg-composer .rg-compose-photos img { display: block; object-fit: contain; }
+.rg-native .rg-composer .rg-compose-photos .rg-photo { width: 36px; height: 48px; border: 1px solid var(--color-line); }
+.rg-native .rg-composer .rg-source-photo { border: 1px solid var(--color-line); padding: 4px; }
+.rg-native .rg-composer .rg-source-photo[aria-pressed="true"] { border-color: var(--color-brand); }
+.rg-native .rg-composer .rg-no-photo { margin-top: 8px; text-decoration: underline; }
+.rg-native .rg-composer .rg-compose-history { border-top: 1px solid var(--color-line); padding-top: 16px; }
+.rg-native .rg-composer .rg-compose-history button, .rg-native .rg-composer .rg-compose-experience { margin-top: 12px; }
+.rg-native .rg-composer .rg-compose-experience { padding: 12px; border: 1px solid var(--color-line); }
+.rg-native .rg-composer summary { display: list-item; cursor: pointer; font-size: var(--text-label); line-height: 1.5; font-weight: 500; }
+.rg-native .rg-composer .rg-compose-raw summary { color: var(--color-text-secondary); font-weight: 400; }
+.rg-native .rg-composer .rg-compose-raw pre { margin-top: 8px; max-height: 256px; overflow: auto; white-space: pre-wrap; background: var(--color-surface-soft); padding: 12px; }
+.rg-native .rg-composer .rg-compose-footer { align-items: center; gap: 12px; color: var(--color-text-secondary); border: 0; border-top: 1px solid var(--color-line); }
+.rg-native .rg-composer .rg-compose-footer .rg-compose-row { margin-left: auto; flex: none; }
+@media (max-width: 639px) {
+  .rg-native .rg-composer .rg-compose-grid { grid-template-columns: minmax(0, 1fr); }
+  .rg-native .rg-composer .rg-compose-footer { flex-wrap: wrap; }
+  .rg-native .rg-composer .rg-compose-footer > div:first-child { width: 100%; }
+}
+
+/* Original template chooser, including the compact horizontal selector. */
+.rg-native .rg-composer .resume-template-picker { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; min-width: 0; flex: none; padding: 10px 24px; border-bottom: 1px solid var(--color-line); background: var(--color-surface); font-size: var(--text-meta); }
+.rg-native .rg-composer .resume-template-label, .rg-native .rg-composer .resume-template-hint { color: var(--color-text-tertiary); font-size: var(--text-label); }
+.rg-native .rg-composer .resume-template-trigger { display: inline-flex; align-items: center; gap: 10px; min-height: 34px; padding: 4px 10px; border: 1px solid var(--color-line); background: var(--color-surface); color: var(--color-text-secondary); }
+.rg-native .rg-composer .resume-template-trigger:hover { border-color: var(--color-line-strong); background: var(--color-surface-soft); }
+.rg-native .rg-composer .resume-template-trigger img { width: 17px; height: 24px; object-fit: contain; }
+.rg-native .rg-composer .resume-template-dialog { display: flex; flex-direction: column; width: min(1120px, calc(100vw - 40px)); height: min(860px, calc(100dvh - 48px)); border: 1px solid var(--color-line-strong); background: var(--color-surface); box-shadow: 0 18px 80px #0002; }
+.rg-native .rg-composer .resume-template-dialog button { border-radius: 0; }
+.rg-native .rg-composer .resume-template-dialog-header { display: flex; justify-content: space-between; align-items: start; flex: none; padding: 18px 24px; border-bottom: 1px solid var(--color-line); }
+.rg-native .rg-composer .resume-template-dialog-header h2 { margin: 0; font-size: var(--text-section); font-weight: 600; }
+.rg-native .rg-composer .resume-template-dialog-header p { margin: 6px 0 0; color: var(--color-text-tertiary); font-size: var(--text-body); }
+.rg-native .rg-composer .resume-template-dialog-body { display: grid; grid-template-columns: 352px minmax(0, 1fr); flex: 1; min-height: 0; }
+.rg-native .rg-composer .resume-template-options { display: grid; align-content: start; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: max-content; gap: 14px; min-height: 0; overflow-y: auto; padding: 20px; background: light-dark(#fafaf8,#1e2124); }
+.rg-native .rg-composer .resume-template-option { position: relative; display: flex; flex-direction: column; min-width: 0; gap: 10px; padding: 10px; border: 1px solid light-dark(#dfe2df,#49515a); border-radius: 0; background: var(--color-surface); text-align: left; color: var(--color-text-secondary); }
+.rg-native .rg-composer .resume-template-option > img { display: block; width: 100%; height: auto; aspect-ratio: 180 / 255; border: 1px solid #e5e5e3; background: var(--color-surface); object-fit: contain; }
+.rg-native .rg-composer .resume-template-option strong { display: block; font-size: var(--text-meta); font-weight: 500; }
+.rg-native .rg-composer .resume-template-option small { display: block; margin-top: 4px; font-size: var(--text-meta); color: var(--color-text-tertiary); line-height: 1.5; }
+.rg-native .rg-composer .resume-template-option[aria-pressed="true"] { border-color: #8498aa; box-shadow: inset 0 0 0 1px #8498aa; background: light-dark(#f5f8fb,#2b3d4e); color: var(--color-info); }
+.rg-native .rg-composer .resume-template-option:disabled { opacity: .5; cursor: default; }
+.rg-native .rg-composer .resume-template-option:focus-visible { outline: 2px solid var(--color-info); outline-offset: 2px; }
+.rg-native .rg-composer .resume-template-check { position: absolute; top: 14px; right: 14px; padding: 2px; width: 20px; height: 20px; background: var(--color-info); color: white; }
+.rg-native .rg-composer .resume-template-preview { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-left: 1px solid var(--color-line); background: light-dark(#eceeed,#30343a); }
+.rg-native .rg-composer .resume-template-preview-heading { display: flex; align-items: center; justify-content: space-between; flex: none; gap: 10px; padding: 13px 22px; border-bottom: 1px solid var(--color-line); background: var(--color-surface); font-size: var(--text-meta); }
+.rg-native .rg-composer .resume-template-preview-heading strong { font-weight: 500; }
+.rg-native .rg-composer .resume-template-preview-heading span { color: var(--color-text-tertiary); font-size: var(--text-meta); }
+.rg-native .rg-composer .resume-template-preview-pages { flex: 1; min-height: 0; overflow-y: auto; padding: 24px; }
+.rg-native .rg-composer .resume-template-preview-pages:has(> .pdf-preview) { display: flex; flex-direction: column; overflow: hidden; }
+.rg-native .rg-composer .resume-template-preview-pages > img { display: block; width: 100%; height: auto; border: 1px solid var(--color-line-strong); background: var(--color-surface); }
+.rg-native .rg-composer .resume-template-preview-status { display: flex; min-height: 260px; height: 100%; flex-direction: column; justify-content: center; align-items: center; gap: 12px; text-align: center; font-size: var(--text-meta); color: var(--color-text-secondary); }
+.rg-native .rg-composer .resume-template-dialog-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; flex: none; padding: 14px 24px; border-top: 1px solid var(--color-line); background: var(--color-surface); }
+.rg-native .rg-composer .resume-template-dialog-footer > span { margin-right: auto; color: var(--color-text-tertiary); font-size: var(--text-meta); }
+@media (max-width: 700px) {
+  .rg-native .rg-composer .resume-template-picker { gap: 8px; padding: 8px 16px; }
+  .rg-native .rg-composer .resume-template-hint { display: none; }
+  .rg-native .rg-composer .resume-template-dialog { width: calc(100vw - 16px); height: calc(100dvh - 24px); }
+  .rg-native .rg-composer .resume-template-dialog-header { padding: 14px 16px; }
+  .rg-native .rg-composer .resume-template-dialog-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 142px minmax(0, 1fr); }
+  .rg-native .rg-composer .resume-template-options { display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden; padding: 12px; }
+  .rg-native .rg-composer .resume-template-option { flex: 0 0 112px; flex-direction: row; align-items: center; gap: 8px; padding: 6px; }
+  .rg-native .rg-composer .resume-template-option > img { width: 42px; flex: none; }
+  .rg-native .rg-composer .resume-template-option strong { font-size: var(--text-aux); }
+  .rg-native .rg-composer .resume-template-option small { font-size: var(--text-meta); }
+  .rg-native .rg-composer .resume-template-check { top: 4px; right: 4px; width: 16px; height: 16px; }
+  .rg-native .rg-composer .resume-template-preview { border-left: 0; border-top: 1px solid var(--color-line); }
+  .rg-native .rg-composer .resume-template-preview-heading { padding: 10px 14px; }
+  .rg-native .rg-composer .resume-template-preview-pages { padding: 12px; }
+  .rg-native .rg-composer .resume-template-dialog-footer { gap: 8px; padding: 12px 16px; }
+  .rg-native .rg-composer .resume-template-dialog-footer > span { width: 100%; }
+  .rg-native .rg-composer .resume-template-dialog-footer > button:first-of-type { margin-left: auto; }
+}
+.rg-native .rg-composer.rg-template-layer { font-size: var(--text-meta); }
+.rg-native .rg-composer .resume-template-dialog-header .rg-compose-close { width: 32px; height: 32px; font-weight: 500; color: var(--color-text-secondary); }
+.rg-native .rg-composer .resume-template-dialog-header .rg-compose-close svg { width: 17px; height: 17px; }
+.rg-native .rg-composer .resume-template-option > img,
+.rg-native .rg-composer .resume-template-preview-pages > img { background: white; }
+.rg-native .rg-composer .rg-compose-spinner { width: 20px; height: 20px; border: 2px solid var(--color-line); border-top-color: currentColor; border-radius: 50%; animation: rg-compose-spin .8s linear infinite; }
+@keyframes rg-compose-spin { to { transform: rotate(360deg); } }
+.rg-native .rg-composer .pdf-preview { display: flex; flex: 1; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; overflow: hidden; }
+.rg-native .rg-composer .rg-pdf-zoom { display: flex; flex: none; flex-wrap: wrap; align-items: center; gap: 4px; border-bottom: 1px solid var(--color-line); background: var(--color-surface-soft); padding: 6px 4px; color: var(--color-text-secondary); }
+.rg-native .rg-composer .rg-pdf-zoom button { min-width: 28px; height: 28px; padding: 0 8px; }
+.rg-native .rg-composer .rg-pdf-zoom button[aria-label] { display: grid; place-items: center; width: 28px; padding: 0; }
+.rg-native .rg-composer .rg-pdf-zoom button[aria-label] + button { margin-left: 4px; }
+.rg-native .rg-composer .rg-pdf-zoom button:not(:disabled):hover { background: var(--color-surface-hover); }
+.rg-native .rg-composer .rg-pdf-zoom span { font-size: var(--text-meta); }
+.rg-native .rg-composer .rg-pdf-zoom [aria-live] { width: 48px; text-align: center; }
+.rg-native .rg-composer .rg-pdf-zoom span:last-child { margin-left: auto; color: var(--color-text-tertiary); }
+.rg-native .rg-composer .rg-pdf-page { min-height: 0; min-width: 0; flex: 1; overflow: auto; overscroll-behavior: contain; padding: 4px; }
+.rg-native .rg-composer .rg-pdf-page img { display: block; max-width: none; height: auto; margin: 0 auto; border: 1px solid var(--color-line-strong); background: white; }
+.rg-native .rg-composer .rg-pdf-page p { margin-top: 8px; text-align: center; font-size: var(--text-meta); color: var(--color-text-tertiary); }

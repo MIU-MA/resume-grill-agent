@@ -13,6 +13,7 @@ import {
 } from "../domain/application-mail.js";
 import { parseResumeProfile } from "../domain/resume-profile.js";
 import { ResumeProfiles } from "./resume-profiles.js";
+import { ResumeComposer } from "./resume-composer.js";
 import {
   tailoringSections,
   tailoringRequirements,
@@ -36,6 +37,7 @@ export type Resume = {
   jobId?: string;
   pdf?: string;
   pdfHash?: string;
+  compositionId?: string;
   headerPhoto?: "copied" | "unidentified";
   sourcePages?: number;
   createdAt?: number;
@@ -303,6 +305,7 @@ export class Workspace {
       name: `${job.role}-岗位版.pdf`,
       text,
       original: source.original,
+      ...(source.compositionId && { compositionId: source.compositionId }),
       parentId: source.id,
       jobId,
       pdf,
@@ -359,6 +362,7 @@ export class Workspace {
         : `${source.name.replace(/\.[^.]+$/, "")}-修改稿.pdf`,
       text,
       original: source.original,
+      ...(source.compositionId && { compositionId: source.compositionId }),
       parentId: source.id,
       ...(jobId ? { jobId } : {}),
       pdf,
@@ -379,6 +383,7 @@ export class Workspace {
         throw new Error("原简历 PDF 已变化，请重新上传后再保存。");
       return { bytes, headerPhoto: source.headerPhoto };
     }
+    if (source.compositionId) return new ResumeComposer(this).renderVersion(source, text);
     const fromPdf = extname(source.original).toLowerCase() === ".pdf";
     const photo = fromPdf ? await readPdfHeaderPhoto(source.original).catch(() => undefined) : undefined;
     const headerPhoto: Resume["headerPhoto"] = photo ? "copied" : fromPdf ? "unidentified" : undefined;

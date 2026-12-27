@@ -175,8 +175,14 @@ export async function readResume(path: string, { ocr = recognizeResumePage } = {
 
 /** Copy a single portrait-sized image from the original PDF's first-page header. */
 export async function readPdfHeaderPhoto(path: string): Promise<Buffer | undefined> {
+  const images = await readPdfHeaderImages(path, false);
+  return images[0]?.bytes;
+}
+
+/** Composing supports user selection. Automatic revisions still require one unambiguous portrait. */
+export async function readPdfHeaderImages(path: string, forSelection: boolean) {
   const bytes = await readFile(path);
-  if (bytes.length > 10 * 1024 * 1024) return;
+  if (bytes.length > 10 * 1024 * 1024) return [];
   const { canvas, pdfjs, task } = await openPdf(bytes);
   try {
     const pdf = await task.promise;
@@ -186,29 +192,34 @@ export async function readPdfHeaderPhoto(path: string): Promise<Buffer | undefin
     for (const bounds of pdfImageRegions(pdfjs, await page.getOperatorList(), viewport.transform)) {
         const [left, top, right, bottom] = bounds;
         const width = right - left, height = bottom - top;
-        if (left < 0 || top < 0 ||
-            right > viewport.width || bottom > viewport.height ||
-            top > viewport.height * 0.19 || bottom > viewport.height * 0.29 ||
+        if (left < 0 || top < 0 || right > viewport.width || bottom > viewport.height) continue;
+        if (forSelection ? (width < 24 || height < 32 || width > 160 || height > 190 ||
+            width / height < .45 || width / height > 1.25 || top > viewport.height * .42)
+          : (top > viewport.height * 0.19 || bottom > viewport.height * 0.29 ||
             width < viewport.width * 0.07 || width > viewport.width * 0.23 ||
             height < viewport.height * 0.07 || width / height < 0.5 || width / height > 1.13 ||
-            (left > viewport.width * 0.24 && right < viewport.width * 0.76))
+            (left > viewport.width * 0.24 && right < viewport.width * 0.76)))
           continue;
         regions.set(bounds.map(Math.round).join(","), bounds);
     }
-    if (regions.size !== 1) return;
-    const [left, top, right, bottom] = [...regions.values()][0];
-    const scale = Math.min(3, 640 / Math.max(right - left, bottom - top));
-    const picture = canvas.createCanvas(Math.ceil((right - left) * scale), Math.ceil((bottom - top) * scale));
-    await page.render({
-      canvas: picture as unknown as HTMLCanvasElement,
-      viewport: page.getViewport({ scale }),
-      transform: [1, 0, 0, 1, -left * scale, -top * scale],
-      annotationMode: pdfjs.AnnotationMode.DISABLE,
-      background: "#fff",
-    }).promise;
-    const { data } = picture.getContext("2d").getImageData(0, 0, picture.width, picture.height);
-    if (!data.some((channel, index) => index % 4 !== 3 && channel < 245)) return;
-    return picture.toBuffer("image/png");
+    if (!forSelection && regions.size !== 1) return [];
+    if (regions.size > 8) throw new Error("原文件有较多图片，请手动选择照片。");
+    const images: { bytes: Buffer; position: "left" | "right" }[] = [];
+    for (const [left, top, right, bottom] of regions.values()) {
+      const scale = Math.min(3, 640 / Math.max(right - left, bottom - top));
+      const picture = canvas.createCanvas(Math.ceil((right - left) * scale), Math.ceil((bottom - top) * scale));
+      await page.render({
+        canvas: picture as unknown as HTMLCanvasElement,
+        viewport: page.getViewport({ scale }),
+        transform: [1, 0, 0, 1, -left * scale, -top * scale],
+        annotationMode: pdfjs.AnnotationMode.DISABLE,
+        background: "#fff",
+      }).promise;
+      const { data } = picture.getContext("2d").getImageData(0, 0, picture.width, picture.height);
+      if (!data.some((channel, index) => index % 4 !== 3 && channel < 245)) continue;
+      images.push({ bytes: picture.toBuffer("image/png"), position: left + right < viewport.width ? "left" : "right" });
+    }
+    return images;
   } finally {
     await task.destroy();
   }
@@ -231,14 +242,14 @@ function printableText(text: string, available: Set<number>) {
   }).join("");
 }
 
-export async function renderPdf(
-  text: string,
-  { updateMetadata = true, photo }: { updateMetadata?: boolean; photo?: Buffer } = {},
-): Promise<Uint8Array> {
-  const pdf = await PDFDocument.create({ updateMetadata });
+export async function embedResumeFont(pdf: PDFDocument, text: string, strict = false) {
   pdf.registerFontkit(fontkit);
   const { bytes, available } = await loadNotoSansFont();
-  const printable = printableText(text, available);
+  const printable = strict ? text : printableText(text, available);
+  if (strict) {
+    const missing = [...new Set(Array.from(text).filter(c => !/\s/u.test(c) && !available.has(c.codePointAt(0)!)))];
+    if (missing.length) throw new Error(`PDF 字体不支持这些字符：${missing.slice(0, 8).join(" ")}。请替换后再保存。`);
+  }
   // Same standalone TTF approach as Resume Grill: pdf-lib CJK subsetting can omit glyphs.
   const subset = createFont(Uint8Array.from(bytes).buffer, {
     type: "ttf",
@@ -256,6 +267,15 @@ export async function renderPdf(
     subset.write({ type: "ttf", toBuffer: false }),
     { subset: false },
   );
+  return { font, printable };
+}
+
+export async function renderPdf(
+  text: string,
+  { updateMetadata = true, photo }: { updateMetadata?: boolean; photo?: Buffer } = {},
+): Promise<Uint8Array> {
+  const pdf = await PDFDocument.create({ updateMetadata });
+  const { font, printable } = await embedResumeFont(pdf, text);
   const size = [595.28, 841.89] as const, margin = 46;
   const ink = rgb(0.13, 0.16, 0.20), accent = rgb(0.14, 0.29, 0.49), rule = rgb(0.80, 0.85, 0.91);
   const firstPage = pdf.addPage([...size]);

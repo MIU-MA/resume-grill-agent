@@ -29,6 +29,8 @@ const files = new Set(archive.files.map((file) => file.path));
 const target = resolve(output, archive.filename);
 assert.equal(dirname(target), output);
 try {
+  const { RESUME_TEMPLATES } = await import("../../dist/domain/resume-template.js");
+  assert.equal(RESUME_TEMPLATES.length, 8);
   for (const entry of [
     manifest.main,
     manifest.exports["./client"],
@@ -36,6 +38,16 @@ try {
     "plugin/icon.svg",
     "plugin/branding/ds-chan.webp",
     "plugin/locale/zh.json",
+    "plugin/resume-templates/InterVariable-latin.woff2",
+    "plugin/resume-templates/Inter-OFL.txt",
+    "plugin/resume-templates/Lucide-LICENSE.txt",
+    ...RESUME_TEMPLATES.flatMap(({ id }) => [
+      "plugin/resume-templates/" + id + ".webp",
+      "plugin/resume-templates/" + id + ".preview.webp",
+    ]),
+    "dist/core/resume-composer.js",
+    "dist/infrastructure/resume-pdf/resume-pdf.js",
+    "dist/adapters/dsh/composer-command.js",
     "assets/NotoSansSC-Regular.ttf",
     "assets/OFL.txt",
     "dist/adapters/cli/main.js",

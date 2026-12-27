@@ -5,6 +5,8 @@ import { LlmSettings } from "./LlmSettings.js";
 import { MailSettings } from "./MailSettings.js";
 import { CapabilitySettings } from "./CapabilitySettings.js";
 import { ResumeLibrary } from "./ResumeLibrary.js";
+import { CreateResumeDialog } from "./CreateResumeDialog.js";
+import { takeInterruptedComposition, type InterruptedComposition } from "./interrupted-composition.js";
 import { WorkspaceOverview } from "./WorkspaceOverview.js";
 import { CareerBrowser } from "./CareerBrowser.js";
 import { JobList, JobListRow } from "./JobList.js";
@@ -50,6 +52,7 @@ function WorkbenchContent({
   openFile,
   readResumeImage,
   readBossProgress,
+  composer,
   Review,
   uploadResume,
   mailSettings,
@@ -67,6 +70,12 @@ function WorkbenchContent({
   const [selectedResume, setResume] = useWorkbenchPreference<string>("career-resume", "");
   const lock = useRef(true);
   const [detailKey, setDetailKey] = useState(0);
+  const [creating, setCreating] = useState<{ sourceId?: string; recovered?: InterruptedComposition }>();
+  useEffect(() => {
+    if (busy || !data || creating || tab !== "resumes") return;
+    const recovered = takeInterruptedComposition(sessionId);
+    if (recovered) setCreating({recovered});
+  }, [busy, data, creating, tab, sessionId]);
   const resumeId = data?.resumes.find((resume) => resume.id === selectedResume)?.id ??
     data?.resumes[0]?.id ?? "";
   const reload = async () => setData(await act({ action: "workspace" }));
@@ -169,6 +178,17 @@ function WorkbenchContent({
   return (
     <section className="rg-native rg-workbench" aria-label={brandName}>
       <style>{__NATIVE_CSS__}</style>
+      {creating && <CreateResumeDialog
+        sessionId={sessionId}
+        recovered={creating.recovered}
+        sourceId={creating.sourceId}
+        composer={composer}
+        onClose={() => setCreating(undefined)}
+        onCreated={async id => {
+          setCreating(undefined);
+          await openAction({ action: "restore", reference: { action: "resume", id } });
+        }}
+      />}
       <header className="rg-toolbar rg-workbench-header">
         <h3><DsPortrait size={36} />{brandName} <small className="rg-version">v{__RESUME_GRILL_VERSION__}</small></h3>
         <button className="rg-refresh" disabled={busy} onClick={() => void run(reload)}>
@@ -204,6 +224,8 @@ function WorkbenchContent({
           >
             返回清单
           </button>
+          {detail.kind === "resume" && tab === "resumes" &&
+            <button disabled={busy} onClick={() => setCreating({ sourceId: detail.resume.id })}>新建简历</button>}
           <Review
             key={`${detailKey}:${JSON.stringify(viewReference(detail))}`}
             initial={detail}
@@ -243,6 +265,7 @@ function WorkbenchContent({
             <ResumeLibrary
               data={data}
               busy={busy}
+              onCreate={id => setCreating({sourceId: id ?? data.resumes.find(item => item.id === selectedResume)?.id})}
               onAction={openAction}
               openFile={openFile}
               onUpload={(file) =>

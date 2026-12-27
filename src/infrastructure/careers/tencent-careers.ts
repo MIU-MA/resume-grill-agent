@@ -6,6 +6,7 @@ import { readCareerJson } from "./public-page.js";
 import { searchQueries } from "../../domain/job-search.js";
 
 const ORIGIN = "https://careers.tencent.com";
+export const tencentDiscoveryTimeoutMs = 26_000;
 const postSchema = z.object({
   PostId: z.string().regex(/^\d{1,30}$/),
   RecruitPostName: z.string().min(1).max(120),
@@ -94,7 +95,7 @@ export async function discoverTencentCareers(
   options: { deadline?: number; maxRequests?: number } = {},
 ): Promise<CareerDiscovery> {
   if (!isTencentCareer(input)) throw new Error("不是腾讯招聘官网地址");
-  const deadline = Math.min(options.deadline ?? Infinity, Date.now() + 26000);
+  const deadline = Math.min(options.deadline ?? Infinity, Date.now() + tencentDiscoveryTimeoutMs);
   if (new URL(input).searchParams.has("postId"))
     return {
       links: [],

@@ -8,7 +8,21 @@ import {
   discoverTencentCareers,
   isTencentCareer,
   readTencentCareer,
+  tencentDiscoveryTimeoutMs,
 } from "./tencent-careers.js";
+
+function timedOut(error: unknown) {
+  return error instanceof Error && (error.name === "TimeoutError" ||
+    /超时|达到时间限制|Timeout \d+ms exceeded|ETIMEDOUT/i.test(error.message));
+}
+
+function browserFailure(error: unknown) {
+  if (timedOut(error)) return "动态招聘页加载超时，请稍后重试或粘贴岗位正文。";
+  // Playwright call logs may contain control codes and the navigation URL.
+  if (error instanceof Error && /^[\u4e00-\u9fff]/.test(error.message) && !/[\r\n\x1b]/.test(error.message))
+    return error.message;
+  return "动态招聘页未能加载，请稍后重试或粘贴岗位正文。";
+}
 
 export async function discoverRecruitingPage(
   input: string,
@@ -23,23 +37,35 @@ export async function discoverRecruitingPage(
   sourceUrlSchema.parse(input);
   keywords = searchKeywords(keywords);
   let spent = 0;
+  const notes: string[] = [];
   if (isTencentCareer(input)) {
-    try {
-      return await tools.tencent(input, keywords, undefined, {
-        deadline: limits?.deadline,
-        maxRequests: limits?.maxPages,
-      });
-    } catch {
-      /* Keep the original page reader available if the public API fails. */
-      spent++;
+    const deadline = Math.min(limits?.deadline ?? Infinity, Date.now() + tencentDiscoveryTimeoutMs);
+    const budget = limits?.maxPages ?? Infinity;
+    while (spent < Math.min(2, budget) && Date.now() < deadline) {
+      try {
+        const result = await tools.tencent(input, keywords, undefined, {
+          deadline, maxRequests: budget - spent,
+        });
+        if (!spent) return result;
+        return { ...result, pagesRead: spent + result.pagesRead,
+          notes: ["腾讯官网岗位接口首次读取超时，重试成功。", ...result.notes] };
+      } catch (error) {
+        spent++;
+        const timeout = timedOut(error);
+        notes[0] = timeout ? (spent === 1 ? "腾讯官网岗位接口读取超时。" : "腾讯官网岗位接口重试后仍超时。")
+          : "腾讯官网岗位接口读取失败。";
+        // Only retry the initial public listing GET, once and within the original limits.
+        if (!timeout || new URL(input).searchParams.has("postId")) break;
+      }
     }
   }
   if (limits && (limits.maxPages <= spent || Date.now() >= limits.deadline))
-    throw new Error("已达到招聘页读取限额");
+    throw new Error(notes.join("") + "已达到招聘页读取限额");
   let initial: CareerDiscovery | undefined;
   let staticError: unknown;
   try {
     initial = await tools.static(input, undefined, limits && { ...limits, maxPages: 1 });
+    if (notes.length) initial = { ...initial, notes: [...notes, ...initial.notes] };
   } catch (error) {
     staticError = error;
     /* A browser can read script-generated navigation and redirects. */
@@ -69,7 +95,7 @@ export async function discoverRecruitingPage(
       deadline: limits.deadline,
       maxPages: limits.maxPages - spent,
     });
-    if (!initial) return { ...rendered, pagesRead: spent + rendered.pagesRead };
+    if (!initial) return { ...rendered, pagesRead: spent + rendered.pagesRead, notes: [...notes, ...rendered.notes] };
     return {
       ...rendered,
       pagesRead: spent + rendered.pagesRead,
@@ -101,10 +127,10 @@ export async function discoverRecruitingPage(
         partial: true,
         notes: [
           ...initial.notes,
-          `动态读取未完成，已保留原网页的链接和内容。${error instanceof Error ? error.message : ""}`,
+          browserFailure(error),
         ],
       };
-    throw error;
+    throw new Error(notes.join("") + browserFailure(error), { cause: error });
   }
 }
 export async function readRecruitingDetail(
@@ -135,6 +161,6 @@ export async function readRecruitingDetail(
         ...original,
         notes: [...original.notes, "动态详情未加载，保留原页面信息。"],
       };
-    throw error;
+    throw new Error(browserFailure(error), { cause: error });
   }
 }

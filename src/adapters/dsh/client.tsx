@@ -289,7 +289,7 @@ export function NativeCard({
           {requesting && (
             <p role="status">正在通过当前会话生成建议，完成后会在这里更新。</p>
           )}
-          <JobRevision key={view.jobId} view={view} busy={busy} run={run} />
+          <JobRevision key={`revision:${view.jobId}:${view.resumeId}`} view={view} busy={busy} run={run} />
           {websiteReview && view.formRun && (
             <section aria-label="官网填写进度">
               <h4>
@@ -457,7 +457,7 @@ export function NativeCard({
             </button>
           )}
           {!bossSource && hasCapability(view.capabilities, "mail") && (
-            <JobMailCompose key={view.jobId} view={view} accepted={accepted} busy={busy} run={run} />
+            <JobMailCompose key={`mail:${view.jobId}`} view={view} accepted={accepted} busy={busy} run={run} />
           )}
           {!bossReview && (
             <button
@@ -820,5 +820,8 @@ export function apply(ctx: any) {
       { name: "conversation.chat.commandview", key: "resume-grill" },
       CommandSummary,
     ),
+  );
+  ctx.slots.inject("conversation.chat.commandview", () =>
+    ctx.slots.register({ name: "conversation.chat.commandview", key: "resume-grill-compose" }, () => null),
   );
 }

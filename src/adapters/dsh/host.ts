@@ -8,6 +8,7 @@ import { nativeLlm } from "./llm-settings.js";
 import { nativeMail } from "./mail-settings.js";
 import { activeCapabilities, NativeConfig } from "./config.js";
 import { importStagedResume } from "./resume-upload.js";
+import { composerCommand } from "./composer-command.js";
 import { bossProgressView, reviewView, workspaceView } from "./views.js";
 import { operations } from "../../core/operations.js";
 import {
@@ -23,7 +24,7 @@ import { hasCapability } from "../../shared/capabilities.js";
 import { promptSectionsFor } from "../../shared/prompts.js";
 import { sanitizeAuditArgs, withTrace } from "../../shared/telemetry.js";
 import { Boss } from "../../core/boss.js";
-import { BossConversation, bossChatIntent, type BossChatContext } from "./boss-conversation.js";
+import { bindBossUserRoot, BossConversation, bossChatIntent, type BossChatContext } from "./boss-conversation.js";
 import { BossExecutor } from "../../infrastructure/boss-executor/index.js";
 import { requireCompanyWebsite } from "../../domain/boss.js";
 import { WebsiteFill } from "../../core/website-fill.js";
@@ -41,7 +42,7 @@ export const inject = [
   "attachments",
   "fileUploads",
 ];
-type Context = Pick<BossChatContext, "agents" | "on"> & {
+type Context = Pick<BossChatContext, "agents" | "on" | "inject"> & {
   tools: {
     register: (value: any) => () => void;
     resolve?: (context: any) => Promise<any>;
@@ -94,7 +95,8 @@ export function mount(
 ) {
   const bossChat = hasCapability(workspace.capabilities, "boss")
     ? conversation ?? new BossConversation(workspace) : undefined;
-  if (bossChat) ctx.effect(() => bossChat.listen(ctx));
+  const userRoot = bossChat && bindBossUserRoot(ctx);
+  if (bossChat) ctx.effect(() => bossChat.listen(ctx, userRoot));
   for (const operation of operations(workspace))
     ctx.effect(() =>
       ctx.tools.register({
@@ -158,7 +160,7 @@ export function mount(
           const intent = bossChatIntent(rawInput);
           if (intent) {
             requireCapability(workspace, "boss");
-            if (!bossChat || !ctx.agents || ctx.agents.currentInitiator() || !ctx.agents.roots().includes(agent))
+            if (!bossChat || !agent || userRoot?.(agent.session) !== agent)
               throw new Error("请在 DSH 主会话中输入 BOSS 指令。");
             return { kind: "success", text: await bossChat.command(intent, signal, agent) };
           }
@@ -172,7 +174,7 @@ export function mount(
             return { kind: "success", text: JSON.stringify(bossProgressView(workspace)) };
           }
           if (input.action === "boss-autopilot-start" || input.action === "boss-autopilot-default" || input.action === "boss-autopilot-resume") {
-            if (!bossChat || !ctx.agents || ctx.agents.currentInitiator() || !ctx.agents.roots().includes(agent) ||
+            if (!bossChat || !agent || userRoot?.(agent.session) !== agent ||
               cardId !== undefined || _surface !== "workbench")
               throw new Error("请在主会话的 BOSS 工作台操作自动投递。");
           }
@@ -327,6 +329,9 @@ export async function apply(ctx: Context, config: any) {
     ctx.effect(() => (ctx as any).settings.configure({ auto: false }));
   const llm = await nativeLlm(ctx, config);
   const workspace = new Workspace(store, mail?.send, mail?.enabled, active, llm.provider);
+  const composer = composerCommand(workspace, () => ctx.agents?.currentInitiator());
+  ctx.effect(() => () => composer.close());
+  ctx.effect(() => ctx.commands.register(composer.definition));
   if (hasCapability(active, "boss")) {
     bossChat = new BossConversation(workspace);
     const executor = new BossExecutor(join(store.home, "boss-executor"));

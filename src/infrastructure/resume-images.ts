@@ -4,7 +4,10 @@ import { openPdf } from "./documents.js";
 
 /** Rasterize the selected PDF itself, including its original layout and photos. */
 export async function resumeImages(path: string) {
-  const bytes = await readFile(path);
+  return rasterizeResume(await readFile(path));
+}
+
+export async function rasterizeResume(bytes: Buffer) {
   if (
     bytes.length > 10 * 1024 * 1024 ||
     !bytes.subarray(0, 5).equals(Buffer.from("%PDF-"))

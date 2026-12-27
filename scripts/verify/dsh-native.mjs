@@ -8,6 +8,7 @@ import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 import { Store } from "../../dist/infrastructure/sqlite-store.js";
 import { Workspace } from "../../dist/core/workspace.js";
+import { verifyResumeComposer } from "./dsh-composer.mjs";
 
 // Uses the actual installed DSH runtime and a deterministic local LLM adapter.
 // No real credentials, paid model requests or SMTP calls.
@@ -48,6 +49,7 @@ async function openSettings(page) {
   }
 }
 try {
+  const installStarted = Date.now();
   const previous = process.env.RESUME_PREVIOUS_PLUGIN_SPEC;
   if (previous) {
     assert.ok(process.env.RESUME_PLUGIN_SPEC, "升级验证需要新旧两个安装包。");
@@ -58,6 +60,7 @@ try {
   await run("& $env:DSH_COMMAND plugin --profile web add $env:RG_PACKAGE", {
     RG_PACKAGE: process.env.RESUME_PLUGIN_SPEC ?? `link:${root}`,
   });
+  console.log(JSON.stringify({ pluginInstallMs: Date.now() - installStarted, upgrade: Boolean(previous) }));
   if (previous) {
     const installed = JSON.parse(await readFile(join(env.DSH_HOME, "profiles", "web", "node_modules", "resume-grill-agent", "package.json"), "utf8"));
     const expected = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
@@ -112,6 +115,7 @@ try {
     patch,
     `- id: agent-default-model\n  config:\n    provider: resume-native-test\n    model: local\n- id: session-title-llm\n  disabled: true\n- insert:\n    - id: resume-native-test\n      name: ${JSON.stringify(pathToFileURL(fixture).href)}\n`,
   );
+  const hostStarted = Date.now();
   child = spawn(
     "powershell.exe",
     [
@@ -124,13 +128,14 @@ try {
   child.stdout.on("data", (b) => (log += b));
   child.stderr.on("data", (b) => (log += b));
   let address;
-  for (let i = 0; i < 150; i++) {
+  while (Date.now() - hostStarted < 90_000) {
     address = log.match(/dsh web: (http:\/\/[^\s]+)/)?.[1];
     if (address) break;
-    if (child.exitCode !== null) throw new Error(log);
+    if (child.exitCode !== null) throw new Error(`DSH 宿主在启动时退出，退出码 ${child.exitCode}。`);
     await new Promise((r) => setTimeout(r, 200));
   }
-  assert.ok(address, `DSH 未启动：${log}`);
+  assert.ok(address, "插件已安装，DSH 宿主在 90 秒内未返回工作台地址。");
+  console.log(JSON.stringify({ hostReadyMs: Date.now() - hostStarted }));
   browser = await chromium.launch({ channel: "msedge", headless: true });
   const page = await browser.newPage({
     viewport: { width: 1440, height: 1050 },
@@ -325,6 +330,16 @@ try {
   const uploadedRow = workbench
     .locator("article")
     .filter({ has: page.getByText("侧栏上传.txt", { exact: true }) });
+  const beforeComposition = store.list("resume").length;
+  await uploadedRow.getByRole("button", { name: "以此新建", exact: true }).click();
+  const sidebarForm = page.getByRole("dialog", { name: "新建简历", exact: true });
+  await sidebarForm.getByLabel("姓名", { exact: true }).waitFor();
+  await sidebarForm.getByText("对照当前简历原文", { exact: true }).click();
+  assert.match(await sidebarForm.locator("pre").innerText(), /Go API/);
+  assert.equal((await sidebarForm.boundingBox()).width, 820, "侧栏打开的表单应使用整个窗口的可用宽度");
+  await page.keyboard.press("Escape");
+  await sidebarForm.waitFor({ state: "hidden" });
+  assert.equal(store.list("resume").length, beforeComposition);
   await uploadedRow
     .getByRole("button", { name: "重命名", exact: true })
     .click();
@@ -375,7 +390,7 @@ try {
     .getByRole("button", { name: "编辑与检查", exact: true })
     .waitFor();
   await workbench
-    .getByRole("button", { name: "新建简历", exact: true })
+    .getByRole("button", { name: "快速粘贴", exact: true })
     .click();
   await workbench
     .getByLabel("新简历名称", { exact: true })
@@ -526,6 +541,28 @@ try {
     path: join(output, "dsh-boss-workbench.png"),
     clip: { x: 0, y: 0, width: 1440, height: 650 },
   });
+  // Saving exercises the same native user/session guard as starting or resuming
+  // a run, without connecting to a recruiter or authorizing any delivery.
+  const automatic = boss.getByRole("region", { name: "自动投递", exact: true });
+  const preference = "上海优先，也考虑异地远程";
+  const primary = workspace.listResumes().find(r => r.name.startsWith("文字整理简历"));
+  assert.ok(primary);
+  await automatic.getByRole("combobox", { name: "求职目标" }).selectOption("new");
+  await automatic.getByLabel(/^求职方向/).fill("Go 开发、前端开发实习");
+  await automatic.getByLabel("可放宽的偏好（选填）", { exact: true }).fill(preference);
+  const resumeChoice = automatic.getByRole("combobox", { name: "投递用主简历" });
+  if (await resumeChoice.count()) await resumeChoice.selectOption(primary.id);
+  await automatic.getByRole("button", { name: /^广泛投递/ }).click();
+  await automatic.getByRole("button", { name: "保存为默认目标", exact: true }).click();
+  await boss.getByText("已保存默认投递目标。", { exact: true }).waitFor();
+  const preferred = store.list("boss-preferred-goal")[0];
+  const savedGoal = store.get("goal", preferred.goalId);
+  assert.equal(preferred.strategy, "broad");
+  assert.equal(savedGoal.resumeId, primary.id);
+  assert.equal(savedGoal.preferences, preference);
+  assert.deepEqual(savedGoal.cities, []);
+  assert.deepEqual(savedGoal.directions, ["Go 开发", "前端开发实习"]);
+  assert.equal(store.list("boss-autopilot").length, 0);
   if (process.env.RESUME_VERIFY_BOSS_PREVIEW === "1") {
     const pdf = await workspace.createResume("BOSS 预览演示", "演示用户\n项目经历\n负责 Go API 开发。");
     const alternate = await workspace.createResume("BOSS 备用简历", "演示用户\n项目经历\n负责 Go API 测试。");
@@ -613,6 +650,10 @@ try {
     await page.screenshot({ path: join(output, "dsh-boss-edit-queue.png"), fullPage: true });
     await batch.getByRole("button", { name: "移出待投", exact: true }).click();
     await boss.getByText("已移出待投。", { exact: true }).waitFor();
+    assert.equal(await results.getByText("已加入", { exact: true }).count(), 0);
+    const withdrawn = store.list("boss-delivery").filter(d => d.jobId === bossJob.id);
+    assert.equal(withdrawn.length, 2);
+    assert.ok(withdrawn.every(d => d.status === "prepared" && d.withdrawnAt));
     assert.equal(store.list("boss-run").length, 0);
   }
   await full.getByRole("button", { name: "投递记录", exact: true }).click();
@@ -640,7 +681,16 @@ try {
     .getByRole("button", { name: "核对简历", exact: true })
     .click();
   const firstChange = full.getByLabel("接受这条修改", { exact: true });
+  const jdEditor = full.getByLabel("岗位 JD", { exact: true });
+  const resumeEditor = full.getByLabel("岗位版简历正文", { exact: true });
+  const assertSingleEditor = async (step) => {
+    assert.equal(await jdEditor.count(), 1, `${step}应只有一个岗位 JD 编辑框`);
+    assert.equal(await resumeEditor.count(), 1, `${step}应只有一个简历编辑框`);
+    assert.equal(await full.getByRole("form", { name: "岗位邮箱投递" }).count(), 1,
+      `${step}应只有一个岗位邮箱投递表单`);
+  };
   await firstChange.waitFor();
+  await assertSingleEditor("首次打开岗位时");
   await page.setViewportSize({ width: 1440, height: 1280 });
   await full.getByRole("region", { name: "Resume Grill 求职卡片", exact: true }).screenshot({
     path: join(output, "dsh-job-review.png"),
@@ -654,6 +704,7 @@ try {
     .click();
   await full.getByRole("button", { name: "回到当前岗位", exact: true }).click();
   await full.getByLabel("接受这条修改", { exact: true }).check();
+  await assertSingleEditor("从资料页返回后");
   await full
     .getByRole("button", { name: "官网代填", exact: true })
     .click();
@@ -679,27 +730,15 @@ try {
     2,
     "点击生成建议必须实际通过宿主工具保存并刷新卡片",
   );
-  const jdEditors = full.getByLabel("岗位 JD", { exact: true });
-  const revisedJd = "演示公司招聘 Go 开发，负责 Go API 开发与测试，以及接口联调。";
-  let updatedJd = false;
-  for (let index = 0; index < await jdEditors.count(); index++) {
-    const editor = jdEditors.nth(index);
-    if (!(await editor.isEditable().catch(() => false))) continue;
-    await editor.fill(revisedJd);
-    await page.waitForTimeout(100);
-    const button = editor.locator("xpath=ancestor::section[1]").getByRole("button", { name: /更新 JD/ });
-    if (await button.isEnabled().catch(() => false)) {
-      await button.click();
-      updatedJd = true;
-      break;
-    }
-  }
-  assert.equal(updatedJd, true, "当前 DSH 卡片未启用 JD 更新按钮");
+  await assertSingleEditor("重新生成建议后");
+  await jdEditor.fill("演示公司招聘 Go 开发，负责 Go API 开发与测试，以及接口联调。");
+  await full.getByRole("button", { name: "更新 JD，重新匹配", exact: true }).click();
   for (let i = 0; i < 150 && store.list("proposal").length < 3; i++)
     await new Promise((done) => setTimeout(done, 100));
   await full.getByLabel("接受这条修改", { exact: true }).waitFor();
   assert.equal(store.list("proposal").length, 3, "更新 JD 后直接生成独立建议");
   assert.notEqual(store.list("proposal")[0].jobId, job.id);
+  await assertSingleEditor("更新 JD 后");
   assert.equal(
     await full.getByLabel("接受这条修改", { exact: true }).isChecked(),
     false,
@@ -717,34 +756,19 @@ try {
     await full
       .getByRole("button", { name: "实时拉取岗位", exact: true })
       .click();
-    await full
-      .getByRole("region", { name: "招聘官网实时岗位", exact: true })
-      .getByRole("button", { name: "核对简历", exact: true })
-      .first()
-      .waitFor({ timeout: 90000 });
-    console.log(
-      JSON.stringify({
-        liveSource: "Tencent official",
-        rows: await full
-          .getByRole("region", { name: "招聘官网实时岗位", exact: true })
-          .getByRole("button", { name: "核对简历", exact: true })
-          .count(),
-      }),
-    );
-    await full
-      .getByRole("region", { name: "招聘官网实时岗位", exact: true })
-      .getByRole("button", { name: "核对简历", exact: true })
-      .first()
-      .click();
-    await full
-      .getByLabel("岗位 JD", { exact: true })
-      .waitFor({ timeout: 60000 });
-    assert.ok(
-      (await full.getByLabel("岗位 JD", { exact: true }).inputValue()).length >
-        50,
-    );
-    const text = full.getByLabel("岗位版简历正文", { exact: true });
-    await text.fill((await text.inputValue()) + "\n参与接口联调。");
+    const live = full.getByRole("region", { name: "招聘官网实时岗位", exact: true });
+    const jobs = live.getByRole("button", { name: "核对简历", exact: true });
+    const empty = live.getByText(/^这次没有读取到具体岗位/).or(live.getByRole("alert"));
+    await jobs.first().or(empty).first().waitFor({ timeout: 90000 });
+    const rows = await jobs.count();
+    const notes = await live.locator(":scope > .rg-note, :scope > [role=alert]").allTextContents();
+    console.log(JSON.stringify({ liveSource: "Tencent official", rows, notes }));
+    assert.ok(rows > 0, `腾讯官网没有可核对的岗位。${notes.join(" ")}`);
+    await jobs.first().click();
+    await jdEditor.waitFor({ timeout: 60000 });
+    await assertSingleEditor("读取官网岗位后");
+    assert.ok((await jdEditor.inputValue()).length > 50);
+    await resumeEditor.fill((await resumeEditor.inputValue()) + "\n参与接口联调。");
     await full
       .getByRole("button", { name: "保存手动修改", exact: true })
       .click();
@@ -778,6 +802,7 @@ try {
     path: join(output, "dsh-workspace-full.png"),
     fullPage: true,
   });
+  await verifyResumeComposer({page, full, store, workspace, output});
   assert.deepEqual(errors, []);
   console.log(
     JSON.stringify({
@@ -785,7 +810,7 @@ try {
       runtime: "installed DSH",
       model: "deterministic local test adapter; zero external model calls",
       verified:
-        "resume create/upload/search/rename/copy/trash/undo/restore → overview → native PDF; email edit → model regeneration → JD update → independent PDF; live official jobs optional; no mail sent",
+        "resume library → native PDF → BOSS default goal and soft preferences → single JD editor through regeneration and update → independent PDF → original form, photos, 8 templates and saved PDF; live official jobs optional; no mail sent",
       screenshots: output,
     }),
   );

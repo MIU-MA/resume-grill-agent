@@ -11,7 +11,7 @@ DSH 的“插件 → 添加插件 → 安装第三方插件”可以安装 npm �
 也可以用 CLI 安装，将示例路径换成实际下载位置。
 
 ```powershell
-dsh plugin --profile desktop add 'C:/Downloads/resume-grill-agent-0.4.18.tgz'
+dsh plugin --profile desktop add 'C:/Downloads/resume-grill-agent-0.4.20.tgz'
 ```
 
 Web 版将 `desktop` 换成 `web`。升级时用同一入口安装新版 `.tgz`，完全退出 DSH（包括托盘菜单里的「退出」）后重新打开。安装包包含构建后的 Host、React 卡片、字体和插件声明，安装时仍需下载运行依赖。
@@ -27,6 +27,17 @@ dsh plugin --profile desktop add 'link:C:/path/resume-grill-agent'
 本机 Desktop 自带 CLI 在 `D:/ai/dsh/resources/runtime/cli/bin/dsh.cmd`；未加入 PATH 时用 `& '实际路径/dsh.cmd'` 替换 `dsh`。改代码后重新构建并重启 DSH。卸载使用 `dsh plugin --profile desktop remove resume-grill-agent`，不删除求职资料。
 
 `plugin/` 只放插件清单、图标和语言资源；`package.json` 的 `dsh.bundle.patch` 指向该清单，Host 与 Client 构建入口在 `dist/adapters/dsh/`。
+
+## 新建简历
+
+1. 打开「Resume Grill → 简历库 → 新建简历」。要复用某一份的资料，点该行的「以此新建」。也可以从已打开的简历直接新建。已带入资料时，点「从空白开始」可清空本次表单。
+2. 填写个人资料，按段添加教育、工作或项目经历，再补充简介、技能和其他内容。可以展开原文对照。照片支持 5 MB 以内的 JPG、PNG、WebP，位置可选抬头左侧或右侧。原文件有多张候选图片时，请选择一张或确认不放照片。
+3. 在表单底部点当前模板。空白时展示原版样张，填写内容后按实际 PDF 排版预览。可以放大、拖动，或用 Ctrl / ⌘ 加滚轮缩放。点「使用…模板」确认。内容过长无法排入一页时会提示精简，保留已填写内容。
+4. 点「生成简历」保存一份独立的主简历。原文件保留，确认的资料可用于官网填写。正文修改另存和岗位版沿用新建时的模板与照片。只预览或取消不会增加简历，也不会触发投递。
+
+排版使用随插件安装的字体和模板，在本机完成。已有整段文字时可以直接用「快速粘贴」。
+
+填写时若 DSH 意外卸载工作台，可在 15 分钟内从同一页面、同一会话重新进入简历库，恢复尚未提交的内容。恢复副本只在页面内存中保留。主动关闭、取消、提交生成、刷新整个页面或退出 DSH 后，恢复副本都会清除。
 
 ## 使用与发件
 

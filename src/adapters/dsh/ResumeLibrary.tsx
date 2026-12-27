@@ -11,18 +11,20 @@ export function ResumeLibrary({
   data,
   busy,
   onAction,
+  onCreate,
   onUpload,
   openFile,
 }: {
   data: Snapshot;
   busy: boolean;
   onAction: (input: unknown) => Promise<boolean>;
+  onCreate: (sourceId?: string) => void;
   onUpload: (file: File) => void;
   openFile: (path: string) => void;
 }) {
   const [query, setQuery] = useWorkbenchPreference<string>("resume-query", "");
   const [filter, setFilter] = useWorkbenchPreference<string>("resume-filter", "all");
-  const [creating, setCreating] = useWorkbenchPreference<boolean>("new-resume-open", false);
+  const [pasting, setPasting] = useWorkbenchPreference<boolean>("new-resume-open", false);
   const [renaming, setRenaming] = useState("");
   const [name, setName] = useState("");
   const [removed, setRemoved] = useState<{ id: string; name: string }>();
@@ -46,15 +48,18 @@ export function ResumeLibrary({
   return (
     <section aria-label="简历库">
       <WorkbenchHeading icon="resumes" title="简历库" meta={`${data.resumes.length} 份`} action={
-        <button disabled={busy} onClick={() => setCreating(!creating)}>
-          {creating ? "收起新建" : "新建简历"}
-        </button>
+        <div className="rg-library-new-actions">
+          <button disabled={busy} onClick={() => setPasting(!pasting)} aria-expanded={pasting}>
+            {pasting ? "收起粘贴" : "快速粘贴"}
+          </button>
+          <button className="rg-primary" disabled={busy} onClick={() => onCreate()}>新建简历</button>
+        </div>
       } />
       <ResumeUpload busy={busy} onUpload={onUpload} />
-      {creating && (
+      {pasting && (
         <form
           className="rg-library-create"
-          aria-label="新建简历"
+          aria-label="快速粘贴简历"
           onSubmit={(e) => {
             e.preventDefault();
             if (!busy && newName.trim() && text.trim())
@@ -66,7 +71,7 @@ export function ResumeLibrary({
                 if (saved) {
                   clearName();
                   clearText();
-                  setCreating(false);
+                  setPasting(false);
                 }
               });
           }}
@@ -107,7 +112,7 @@ export function ResumeLibrary({
           <button
             type="button"
             disabled={busy}
-            onClick={() => setCreating(false)}
+            onClick={() => setPasting(false)}
           >
             暂不新建
           </button>
@@ -244,6 +249,7 @@ export function ResumeLibrary({
                   >
                     编辑与检查
                   </button>
+                  <button disabled={busy} onClick={() => onCreate(resume.id)}>以此新建</button>
                   <button
                     disabled={busy}
                     onClick={() => openFile(resume.pdf ?? resume.original)}
@@ -296,7 +302,7 @@ export function ResumeLibrary({
             ? "没有找到匹配的简历，可以更换关键词。"
             : trash
               ? "回收站为空。"
-              : "还没有这类简历，可以上传原文件或从已有文字新建。"}
+              : "还没有这类简历，可以新建简历、上传原文件或快速粘贴已有文字。"}
         </p>
       )}
     </section>

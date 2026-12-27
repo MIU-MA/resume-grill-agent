@@ -19,6 +19,7 @@ type SessionEvent = {
   data: { inserted?: InboxMessage[]; removedCount?: number; source?: InboxMessage["source"] };
 };
 type Session = {
+  id?: string;
   firstLiveSeq: number;
   eventAt(seq: number): SessionEvent | undefined;
   snapshotEvents(from: number, to: number): readonly SessionEvent[];
@@ -27,11 +28,45 @@ type Agent = {
   session: Session;
   inject(message: unknown): void;
 };
+type Subagents = { rootOf(agent: Agent): Agent };
 export type BossChatContext = {
-  agents?: { roots(): Agent[]; currentInitiator(): unknown };
+  agents?: { roots?(): Agent[]; get?(id: string): Agent | undefined; currentInitiator(): unknown };
+  inject?: (services: string[], bind: (scope: {
+    subagents: Subagents;
+    effect(fn: () => () => void): unknown;
+  }) => void) => unknown;
   on?: (name: "session/event", listen: (session: Session, event: SessionEvent) => void) => () => void;
   commands: { execute?: (agent: Agent, line: string, attachments: never[], signal: AbortSignal) => Promise<unknown> };
 };
+
+// DSH 0.3 delegates root identity to the subagents service. The live agent
+// registry also contains children, so a registry lookup alone cannot authorize.
+export function bindBossUserRoot(ctx: BossChatContext) {
+  const agents = ctx.agents;
+  let subagents: Subagents | undefined;
+  if (agents && typeof agents.roots !== "function") {
+    ctx.inject?.(["subagents"], scope => {
+      const service = scope.subagents;
+      subagents = service;
+      scope.effect(() => () => {
+        if (subagents === service) subagents = undefined;
+      });
+    });
+  }
+  return (session: Session): Agent | undefined => {
+    if (!agents || !session) return;
+    try {
+      if (agents.currentInitiator()) return;
+      if (typeof agents.roots === "function") return agents.roots().find(root => root.session === session);
+      if (!subagents || !session.id) return;
+      const agent = agents.get?.(session.id);
+      if (agent?.session === session && subagents.rootOf(agent) === agent) return agent;
+    } catch {
+      // A detached agent or disposed service cannot establish user authority.
+      return;
+    }
+  };
+}
 
 function runSummary(run?: BossAutopilotRun) {
   if (!run) return "当前没有 BOSS 自动投递记录。";
@@ -81,9 +116,8 @@ export class BossConversation {
     return this.report(await this.worker.wait(run.id));
   }
 
-  listen(ctx: BossChatContext) {
-    const agents = ctx.agents;
-    if (!ctx.on || !agents || !ctx.commands.execute) return () => {};
+  listen(ctx: BossChatContext, userRoot = bindBossUserRoot(ctx)) {
+    if (!ctx.on || !ctx.agents || !ctx.commands.execute) return () => {};
     const dispatched = new WeakMap<Session, number>();
     return ctx.on("session/event", (session, event) => {
       // session.prompt mints a user source with rpcId. Restored logs do not emit
@@ -94,8 +128,8 @@ export class BossConversation {
       if (message.role !== "user" || message.source?.kind !== "user" || !z.uuid().safeParse(message.source.rpcId).success ||
           message.content?.length !== 1 || message.content[0].type !== "text") return;
       const text = message.content[0].text;
-      if (!text || !bossChatIntent(text) || agents.currentInitiator() || session.eventAt(event.seq) !== event) return;
-      const agent = agents.roots().find(root => root.session === session);
+      if (!text || !bossChatIntent(text) || session.eventAt(event.seq) !== event) return;
+      const agent = userRoot(session);
       if (!agent) return;
       const rpcId = message.source.rpcId;
       const seen = session.snapshotEvents(0, event.seq).some(prior =>
@@ -105,7 +139,7 @@ export class BossConversation {
       dispatched.set(session, event.seq);
       // Host observers run inside Session.append. Dispatch after it commits.
       queueMicrotask(() => {
-        if (this.lifetime.signal.aborted || !agents.roots().includes(agent)) return;
+        if (this.lifetime.signal.aborted || userRoot(session) !== agent) return;
         void ctx.commands.execute!(agent, `/resume-grill ${text.trim()}`, [], this.lifetime.signal).catch(() => {
           // The command registry records command/done with the failure in this session.
         });
