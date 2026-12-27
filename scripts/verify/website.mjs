@@ -10,18 +10,18 @@ const widths = [320, 360, 390, 430, 520, 680, 700, 701, 768, 900, 901, 981, 1024
 const browser = await chromium.launch({ channel: process.env.RESUME_TEST_BROWSER, headless: true });
 const errors = [];
 
-async function open(options = {}) {
+async function open(options = {}, fragment = "") {
   const page = await browser.newPage({ reducedMotion: "reduce", offline: true, ...options });
   page.setDefaultTimeout(5000);
   page.on("pageerror", (error) => errors.push(error.message));
-  page.on("requestfailed", (request) => errors.push(request.url()));
+  page.on("requestfailed", (request) => errors.push(request.failure()?.errorText + " " + request.url()));
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", { value: {
       async writeText(text) { window.lastCopy = text; },
     } });
     document.execCommand = () => false;
   });
-  await page.goto(url);
+  await page.goto(url + fragment);
   return page;
 }
 
@@ -182,9 +182,13 @@ try {
   await checkPreview(page, 1440);
   const count = await checkScreens(page);
   await checkInstall(page);
+  await page.click("#install-dsh");
   await page.goto(url + "#pane-config");
-  await page.reload();
   await page.locator("#pane-config").waitFor();
+  // Open a cold link separately. Reloading during a hash navigation cancels Edge's favicon request.
+  const direct = await open({}, "#pane-config");
+  await direct.locator("#pane-config").waitFor();
+  await direct.locator("header .brand-link img").evaluate((img) => img.decode());
   const fallback = await open({ javaScriptEnabled: false, viewport: { width: 320, height: 700 } });
   assert.equal(await fallback.locator(".inst-body:visible").count(), 4);
   assert.equal(await fallback.locator(".shot-button:visible").count(), 6);
