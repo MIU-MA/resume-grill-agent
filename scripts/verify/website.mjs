@@ -48,6 +48,8 @@ async function checkPreview(page, width) {
   await page.setViewportSize({ width, height: 760 });
   await page.click("#tab-overview");
   await page.click(".shot-button:visible");
+  const picture = page.locator("#lightbox-img");
+  await picture.waitFor();
   assert.equal(await page.evaluate(() => document.activeElement.id), "lightbox-close");
   assert.equal(await page.evaluate(() => getComputedStyle(document.documentElement).overflow), "hidden");
   if (width <= 700) {
@@ -62,13 +64,55 @@ async function checkPreview(page, width) {
   await page.click("#zoom-out");
   assert.equal(await size(), fitted);
   await page.click("#next-shot");
+  await picture.waitFor();
   await page.keyboard.press("ArrowRight");
+  await picture.waitFor();
   await page.click("#prev-shot");
+  await picture.waitFor();
   assert.equal(await page.innerText("#lightbox-title"), "求职快开");
   assert.equal(await page.locator("#lightbox").evaluate((el) => el.scrollWidth <= el.clientWidth), true);
   await page.keyboard.press("Escape");
   await page.locator("#lightbox").waitFor({ state: "hidden" });
   await page.waitForFunction(() => document.activeElement.matches("#screen-overview .shot-button"));
+}
+
+async function checkShotLoading(page) {
+  const picture = page.locator("#lightbox-img");
+  const retry = page.locator("#retry-shot");
+  const quick = page.locator("#screen-overview .detail-shot").first();
+  await page.click(".hero-capture");
+  await picture.waitFor();
+  // Hold one decode to reproduce a slow switch from landscape to portrait, even with cached files.
+  await picture.evaluate((img) => {
+    img.decode = () => {
+      delete img.decode;
+      return new Promise((_, reject) => { window.rejectOldShot = reject; });
+    };
+  });
+  await page.click("#next-shot");
+  assert.equal(await page.innerText("#lightbox-title"), "求职快开");
+  assert.ok(await picture.isHidden());
+  assert.ok(await page.isDisabled("#zoom-in"));
+  assert.match(await page.innerText("#shot-message"), /正在加载/);
+  await page.click("#next-shot");
+  await picture.waitFor();
+  await page.evaluate(() => window.rejectOldShot(new Error("superseded")));
+  assert.equal(await page.innerText("#lightbox-title"), "首次打开工作台");
+  assert.ok(await picture.isVisible() && await retry.isHidden());
+
+  // A broken PNG should be recoverable without closing the gallery.
+  const src = await quick.getAttribute("href");
+  await quick.evaluate((a) => { a.href = "data:image/png;base64,AA=="; });
+  await page.click("#prev-shot");
+  await retry.waitFor();
+  assert.ok(await picture.isHidden());
+  await quick.evaluate((a, href) => a.setAttribute("href", href), src);
+  await retry.click();
+  await picture.waitFor();
+  assert.equal(await picture.evaluate((img) => img.currentSrc), await quick.evaluate((a) => a.href));
+  assert.ok(await page.isEnabled("#zoom-in") && await retry.isHidden());
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.activeElement.matches(".hero-capture"));
 }
 
 async function checkScreens(page) {
@@ -91,10 +135,10 @@ async function checkScreens(page) {
         height: Number(img?.getAttribute("height") || link.dataset.height),
       };
     });
-    const actual = await page.locator("#lightbox-img").evaluate(async (img) => {
-      await img.decode();
+    await page.locator("#lightbox-img").waitFor();
+    const actual = await page.locator("#lightbox-img").evaluate((img) => {
       return { name: document.getElementById("lightbox-title").textContent,
-        url: img.src, width: img.naturalWidth, height: img.naturalHeight };
+        url: img.currentSrc, width: img.naturalWidth, height: img.naturalHeight };
     });
     assert.deepEqual(actual, expected);
     await page.click("#next-shot");
@@ -103,7 +147,8 @@ async function checkScreens(page) {
   await page.waitForFunction(() => document.activeElement.matches(".hero-capture"));
   for (const link of await page.locator(".feature-grid a").all()) {
     await link.click();
-    assert.equal(await page.locator("#lightbox-img").evaluate((img) => img.src), await link.evaluate((el) => el.href));
+    await page.locator("#lightbox-img").waitFor();
+    assert.equal(await page.locator("#lightbox-img").evaluate((img) => img.currentSrc), await link.evaluate((el) => el.href));
     await page.keyboard.press("Escape");
     await page.waitForFunction(() => document.activeElement.matches(".feature-grid a"));
   }
@@ -181,6 +226,7 @@ try {
   await checkPreview(page, 320);
   await checkPreview(page, 1440);
   const count = await checkScreens(page);
+  await checkShotLoading(page);
   await checkInstall(page);
   await page.click("#install-dsh");
   await page.goto(url + "#pane-config");

@@ -138,10 +138,14 @@
   let opener;
   const view = dialog.querySelector(".lightbox-view");
   const picture = byId("lightbox-img");
+  const feedback = view.querySelector(".shot-feedback");
+  const message = byId("shot-message");
+  const retry = byId("retry-shot");
   const size = byId("toggle-size");
   const less = byId("zoom-out");
   const more = byId("zoom-in");
   let current = 0;
+  let shotRequest = 0;
   let scale = 1;
   let fit = 1;
 
@@ -166,16 +170,35 @@
     more.disabled = scale >= 2;
     view.scrollTo(focusX * scale - view.clientWidth / 2, focusY * scale - view.clientHeight / 2);
   }
-  function showShot(index) {
+  async function showShot(index) {
+    const request = ++shotRequest;
     current = (index + shots.length) % shots.length;
     const link = shots[current];
     const image = link.querySelector("img");
     if (opener.closest("#screens")) selectTab(byId(link.closest("figure").getAttribute("aria-labelledby")));
     byId("lightbox-title").textContent = link.dataset.title;
     byId("shot-number").textContent = (current + 1) + " / " + shots.length;
+    // 浏览器在新图加载时可能沿用上一帧。等本次选中的图片解码完再显示和缩放。
+    picture.hidden = true;
+    size.disabled = less.disabled = more.disabled = true;
+    retry.hidden = true;
+    feedback.hidden = false;
+    message.textContent = "正在加载截图…";
     picture.alt = image?.alt || link.dataset.title;
     picture.src = link.href;
     if (!dialog.open) dialog.showModal();
+    try {
+      await picture.decode();
+    } catch {
+      if (request !== shotRequest || !dialog.open) return;
+      message.textContent = "截图加载失败，可以重试或切换到其他截图。";
+      retry.hidden = false;
+      return;
+    }
+    if (request !== shotRequest || !dialog.open) return;
+    feedback.hidden = true;
+    picture.hidden = false;
+    size.disabled = false;
     // 窄屏以原始大小定位到工作区，仍可滑动回左侧的 DSH 导航栏。
     const narrow = matchMedia("(max-width: 700px)").matches;
     zoom(narrow ? 1 : 0);
@@ -193,10 +216,16 @@
     });
   }
   byId("lightbox-close").addEventListener("click", () => dialog.close());
+  retry.addEventListener("click", () => {
+    byId("lightbox-close").focus();
+    showShot(current);
+  });
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
   });
   dialog.addEventListener("close", () => {
+    if (dialog.open) return;
+    shotRequest++;
     const target = opener?.getClientRects().length ? opener : shots[current];
     target.focus({ preventScroll: true });
     opener = null;
@@ -204,7 +233,7 @@
   byId("prev-shot").addEventListener("click", () => showShot(current - 1));
   byId("next-shot").addEventListener("click", () => showShot(current + 1));
   dialog.addEventListener("keydown", (event) => {
-    if (event.target === view && scale > fit) return;
+    if (event.target === view && !picture.hidden && scale > fit) return;
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
       showShot(current + (event.key === "ArrowLeft" ? -1 : 1));
@@ -221,7 +250,7 @@
     toggleZoom(event.clientX - bounds.left, event.clientY - bounds.top);
   });
   window.addEventListener("resize", () => {
-    if (dialog.open) zoom(scale === fit ? 0 : scale);
+    if (dialog.open && !picture.hidden) zoom(scale === fit ? 0 : scale);
   });
 
   let toastTimer;

@@ -412,6 +412,15 @@ html:has(dialog[open]) { overflow: hidden; }
 .lightbox-view:focus-visible { outline-offset: -3px; }
 .lightbox-view img { flex: none; margin: auto; height: auto; cursor: zoom-in; user-select: none; }
 .lightbox-view.full-size img { cursor: zoom-out; }
+.shot-feedback {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  margin: auto;
+  padding: 18px;
+  text-align: center;
+  color: var(--muted);
+}
 
 /* 降级时使用可读的浅色方案。 */
 @supports not (color: light-dark(black, white)) {
