@@ -5,10 +5,10 @@
 ## 核对展示内容
 
 - 页面展示的是 DSH 原生插件。独立网页版使用单独链接，MCP 与本机面板有各自的接入说明。
-- 截图来自在隔离的 DSH Web Profile 中安装的 [v0.4.20 源码版本](https://github.com/MIU-MA/resume-grill-agent/tree/5057df66636eb5784d54a723e378812d0d02a144)。简历、联系人、岗位、跟进和模型回复均为演示数据，未联系招聘方。更新截图时请使用空白测试目录和虚构资料。
+- 截图来自在隔离的 DSH Web Profile 中安装的 [v0.4.20 插件包](https://github.com/MIU-MA/resume-grill-agent/releases/tag/v0.4.20)。简历、联系人、岗位、跟进和模型回复均为演示数据，未联系招聘方。更新截图时请使用空白测试目录和虚构资料。
 - 按 [工作台入口](../src/adapters/dsh/workbench.tsx) 和 [求职总览](../src/adapters/dsh/WorkspaceOverview.tsx) 核对六个默认页签和五项统计。停用模块会改变入口和统计项。核对 [BOSS](../docs/boss.md)、[DSH](../docs/dsh.md) 和 [MCP](../docs/mcp.md) 的操作说明及授权要求。
 - `assets/screenshots/` 包括首屏局部截图、六张工作台全图和十张操作细节图。替换时同步核对图片尺寸、替代文字、图注和放大链接。细节图的 `data-width`、`data-height` 使用原图像素尺寸。
-- 核对 [GitHub Releases](https://github.com/MIU-MA/resume-grill-agent/releases/latest) 和页面截图的版本。当前列出的 v0.4.18 发布包使用正文粘贴表单，v0.4.20 提供分项编辑与八套模板。发布新版后同步更新下载旁的说明、DSH 安装步骤、示例包名和源码链接。
+- 下载按钮直达 [GitHub Releases](https://github.com/MIU-MA/resume-grill-agent/releases/latest) 上对应版本的 `.tgz` 附件。发布新版时，核对附件名称与校验值，同步更新下载链接、版本说明、DSH 安装步骤、AI 安装提示词、示例包名和源码标签。
 
 ## 离线回归检查
 

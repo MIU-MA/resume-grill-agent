@@ -156,6 +156,20 @@ async function checkScreens(page) {
 }
 
 async function checkInstall(page) {
+  const repo = "https://github.com/MIU-MA/resume-grill-agent";
+  const tag = "v" + version;
+  const filename = "resume-grill-agent-" + version + ".tgz";
+  const release = repo + "/releases/tag/" + tag;
+  const asset = repo + "/releases/download/" + tag + "/" + filename;
+  const downloads = page.locator("a").filter({ hasText: /下载(?: DSH )?插件|\.tgz/ });
+  assert.deepEqual(await downloads.evaluateAll((links) => links.map((a) => a.href)),
+    Array(5).fill(asset), "桌面和移动导航、首屏、安装步骤与页脚应下载同一个正式包");
+  assert.equal(await page.getAttribute(".version-note a:first-child", "href"), release);
+  assert.equal(await page.getAttribute('#pane-dsh a[href*="/releases/tag/"]', "href"), release);
+  assert.equal(await page.getAttribute("#pane-config a", "href"), repo + "/tree/" + tag);
+  assert.ok((await page.textContent("#cmd-dsh")).includes(filename));
+  const prompt = await page.textContent("#cmd-ai");
+  assert.ok(prompt.includes(release) && prompt.includes(filename), "AI 安装提示词应对应正式版");
   await page.click(".version-note [data-install=config]");
   await page.locator("#pane-config").waitFor();
   await page.click(".hero-cta-row a[href='#install']");
