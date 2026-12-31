@@ -4,16 +4,16 @@ import { fileURLToPath } from "node:url";
 import {
   groundedTailoringSchema,
   tailoringSections,
-} from "../../src/domain/resume-tailoring.js";
-import { classifyBossRecruitment } from "../../src/domain/boss-recruitment.js";
+} from "../../src/domain/resume/tailoring.js";
+import { classifyBossRecruitment } from "../../src/domain/boss/recruitment.js";
 import { formFieldSchema, matchFormField } from "../../src/domain/form-fields.js";
-import { auditResumeRisks } from "../../src/domain/resume-risk-audit.js";
+import { auditResumeRisks } from "../../src/domain/resume/risk-audit.js";
 import { analyzeJdGap } from "../../src/domain/jd-gap-analysis.js";
 import { isDeepStrictEqual } from "node:util";
 import { mergeLlmInterviewGrill, mergeLlmJdGapAnalysis, mergeLlmResumeProfile, mergeLlmRiskAudit } from "../../src/domain/llm-analysis.js";
-import { parseResumeProfile } from "../../src/domain/resume-profile.js";
+import { parseResumeProfile } from "../../src/domain/resume/profile.js";
 import { buildInterviewGrill } from "../../src/domain/interview-grill.js";
-import type { ResumeProfileData } from "../../src/domain/resume-profile.js";
+import type { ResumeProfileData } from "../../src/domain/resume/profile.js";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 

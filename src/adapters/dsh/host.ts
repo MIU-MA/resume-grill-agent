@@ -4,29 +4,29 @@ import { homedir } from "node:os";
 import { z } from "zod";
 import { Store } from "../../infrastructure/sqlite-store.js";
 import { Workspace, type Job } from "../../core/workspace.js";
-import { nativeLlm } from "./llm-settings.js";
-import { nativeMail } from "./mail-settings.js";
-import { activeCapabilities, NativeConfig } from "./config.js";
-import { importStagedResume } from "./resume-upload.js";
-import { composerCommand } from "./composer-command.js";
-import { bossProgressView, reviewView, workspaceView } from "./views.js";
+import { nativeLlm } from "./settings/native-llm.js";
+import { nativeMail } from "./settings/native-mail.js";
+import { activeCapabilities, NativeConfig } from "./settings/config.js";
+import { importStagedResume } from "./resume/import-upload.js";
+import { composerCommand } from "./composer/command.js";
+import { bossProgressView, reviewView, workspaceView } from "./bridge/views.js";
 import { operations } from "../../core/operations.js";
 import {
   humanAction,
   cardAction,
   requireCapability,
   restoreView,
-} from "./actions.js";
-import { viewFor } from "./views.js";
-import { requireBrowserTools } from "./browser-tools.js";
-import { ResumeProfiles } from "../../core/resume-profiles.js";
+} from "./bridge/actions.js";
+import { viewFor } from "./bridge/views.js";
+import { requireBrowserTools } from "./bridge/browser-tools.js";
+import { ResumeProfiles } from "../../core/resume/profiles.js";
 import { hasCapability } from "../../shared/capabilities.js";
 import { promptSectionsFor } from "../../shared/prompts.js";
 import { sanitizeAuditArgs, withTrace } from "../../shared/telemetry.js";
-import { Boss } from "../../core/boss.js";
-import { bindBossUserRoot, BossConversation, bossChatIntent, type BossChatContext } from "./boss-conversation.js";
+import { Boss } from "../../core/boss/session.js";
+import { bindBossUserRoot, BossConversation, bossChatIntent, type BossChatContext } from "./boss/conversation.js";
 import { BossExecutor } from "../../infrastructure/boss-executor/index.js";
-import { requireCompanyWebsite } from "../../domain/boss.js";
+import { requireCompanyWebsite } from "../../domain/boss/contracts.js";
 import { WebsiteFill } from "../../core/website-fill.js";
 import { WebsiteBrowser } from "../../infrastructure/website-browser.js";
 

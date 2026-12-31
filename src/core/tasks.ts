@@ -12,13 +12,13 @@ import { crawlCareerSites } from "../infrastructure/careers/sites.js";
 import { matchesJob } from "../domain/job-search.js";
 import { careerSalary } from "../domain/career-salary.js";
 import { matchSalary, salaryFilter } from "../domain/salary.js";
-import { requireCompanyWebsite } from "../domain/boss.js";
+import { requireCompanyWebsite } from "../domain/boss/contracts.js";
 import {
   tailoringSections,
   groundedTailoringSchema,
   tailoredOriginalResumeText,
   tailoringChangeKey,
-} from "../domain/resume-tailoring.js";
+} from "../domain/resume/tailoring.js";
 import { mapWithConcurrency } from "../shared/concurrency.js";
 
 export const goalInput = z

@@ -1,5 +1,5 @@
 import type { PDFDocument, PDFPage } from 'pdf-lib'
-import type { ResumePhoto } from '../../domain/resume-template.js'
+import type { ResumePhoto } from '../../domain/resume/template.js'
 
 export type PdfPhotoBox = { left: number; width: number; height: number; textLeft: number; textWidth: number; bottom: number }
 export async function drawResumePhoto(document: PDFDocument, page: PDFPage, photo?: ResumePhoto | null): Promise<PdfPhotoBox | undefined> {

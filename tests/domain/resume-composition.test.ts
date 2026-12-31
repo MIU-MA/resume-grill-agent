@@ -2,9 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   blankComposition, compositionInput, compositionName, compositionProfile, composeResumeText, seedComposition,
-} from "../../src/domain/resume-composition.js";
-import { parseResumeProfile } from "../../src/domain/resume-profile.js";
-import { RESUME_TEMPLATES } from "../../src/domain/resume-template.js";
+} from "../../src/domain/resume/composition.js";
+import { parseResumeProfile } from "../../src/domain/resume/profile.js";
+import { RESUME_TEMPLATES } from "../../src/domain/resume/template.js";
 
 const specimen = [
   "林晓", "手机号：13800000000 | 邮箱：lin@example.com | 所在城市：上海 | GitHub：https://github.com/example | 作品集：https://portfolio.example.com",

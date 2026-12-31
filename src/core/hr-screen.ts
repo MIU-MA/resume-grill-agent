@@ -3,14 +3,14 @@ import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { atsReadability, localRewrite, projectLines, rankMasters, recommendedMaster, screenRequirements,
   validRewrite, type ScreeningJob } from "../domain/hr-screen.js";
-import { classifyBossRecruitment } from "../domain/boss-recruitment.js";
+import { classifyBossRecruitment } from "../domain/boss/recruitment.js";
 import { nextActions, projectQuestion, recurringRequirements } from "../domain/hr-advice.js";
 import { insertInternshipInfo, internshipFields, missingInternshipFields, type InternshipInfo } from "../domain/internship.js";
-import { groundedTailoringSchema, tailoredOriginalResumeText, tailoringSections } from "../domain/resume-tailoring.js";
+import { groundedTailoringSchema, tailoredOriginalResumeText, tailoringSections } from "../domain/resume/tailoring.js";
 import { inspectPdfText } from "../infrastructure/documents.js";
 import { redactResumePii, restoreRedactedPii } from "../shared/llm-settings.js";
 import type { Job, Workspace } from "./workspace.js";
-import type { BossJobFacts } from "../domain/boss-inspection.js";
+import type { BossJobFacts } from "../domain/boss/inspection.js";
 
 export const screenSample = z.union([
   z.strictObject({jobId: z.uuid()}),

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { readPdfHeaderImages } from "../documents.js";
-import type { ResumePhoto } from "../../domain/resume-template.js";
+import type { ResumePhoto } from "../../domain/resume/template.js";
 
 export async function sourcePhotos(path: string): Promise<ResumePhoto[]> {
   if (/\.pdf$/i.test(path)) {

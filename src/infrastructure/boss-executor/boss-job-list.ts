@@ -1,4 +1,4 @@
-import type { BossJob, BossJobRead } from "../../domain/boss-search.js";
+import type { BossJob, BossJobRead } from "../../domain/boss/search.js";
 
 export type BossListWindow = {
   afterUrl?: string;

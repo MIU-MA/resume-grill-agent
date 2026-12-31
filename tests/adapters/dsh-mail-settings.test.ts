@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nativeMail } from "../../src/adapters/dsh/mail-settings.js";
-import { NativeConfig } from "../../src/adapters/dsh/config.js";
+import { nativeMail } from "../../src/adapters/dsh/settings/native-mail.js";
+import { NativeConfig } from "../../src/adapters/dsh/settings/config.js";
 import {
   nativeControls,
   selectedSessionId,
-} from "../../src/adapters/dsh/controls.js";
+} from "../../src/adapters/dsh/bridge/controls.js";
 import {
   mailCredentialRef,
   defaultMailSettings,

@@ -19,8 +19,8 @@ import {
   mergeLlmInterviewGrill,
   type AnalysisMeta,
 } from "../domain/llm-analysis.js";
-import type { ResumeProfileData } from "../domain/resume-profile.js";
-import type { ResumeRiskReport } from "../domain/resume-risk-audit.js";
+import type { ResumeProfileData } from "../domain/resume/profile.js";
+import type { ResumeRiskReport } from "../domain/resume/risk-audit.js";
 import type { JdGapAnalysis } from "../domain/jd-gap-analysis.js";
 import type { InterviewGrillPlan } from "../domain/interview-grill.js";
 

@@ -5,12 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Store } from "../../src/infrastructure/sqlite-store.js";
 import { Workspace } from "../../src/core/workspace.js";
-import { ResumeProfiles } from "../../src/core/resume-profiles.js";
-import { parseResumeProfile } from "../../src/domain/resume-profile.js";
+import { ResumeProfiles } from "../../src/core/resume/profiles.js";
+import { parseResumeProfile } from "../../src/domain/resume/profile.js";
 import { PDFDocument } from "pdf-lib";
 import { renderPdf } from "../../src/infrastructure/documents.js";
 import { formFieldSchema, matchFormField } from "../../src/domain/form-fields.js";
-import { humanAction } from "../../src/adapters/dsh/actions.js";
+import { humanAction } from "../../src/adapters/dsh/bridge/actions.js";
 
 test("本地解析保留原文，教育、工作、项目分开，缺失资料不猜测", () => {
   const p = parseResumeProfile(

@@ -1,6 +1,6 @@
 import type { AnalysisMeta } from "./llm-analysis.js";
-import { parseResumeStructure } from "./resume-structure.js";
-import type { ResumeRiskReport } from "./resume-risk-audit.js";
+import { parseResumeStructure } from "./resume/structure.js";
+import type { ResumeRiskReport } from "./resume/risk-audit.js";
 import type { JdGapAnalysis } from "./jd-gap-analysis.js";
 
 export type GrillTopicSource = "risk" | "tailored" | "experience";

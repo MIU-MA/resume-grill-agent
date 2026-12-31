@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { resumeSearchDirection } from "../../src/domain/resume-search-direction.js";
+import { resumeSearchDirection } from "../../src/domain/resume/search-direction.js";
 
 test("简历方向优先取求职意向，可从文件名和经历提取，不限于开发岗", () => {
   assert.equal(

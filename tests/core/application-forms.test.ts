@@ -6,8 +6,8 @@ import { tmpdir } from "node:os";
 import { Workspace } from "../../src/core/workspace.js";
 import { Store } from "../../src/infrastructure/sqlite-store.js";
 import { applicationFormContext } from "../../src/core/application-forms.js";
-import { requireBrowserTools } from "../../src/adapters/dsh/browser-tools.js";
-import { ResumeProfiles } from "../../src/core/resume-profiles.js";
+import { requireBrowserTools } from "../../src/adapters/dsh/bridge/browser-tools.js";
+import { ResumeProfiles } from "../../src/core/resume/profiles.js";
 
 test("官网填写使用所选版本与附件，不依赖邮箱，不猜测缺失资料，不准备投递", async (t) => {
   const home = await mkdtemp(join(tmpdir(), "form-context-test-")),

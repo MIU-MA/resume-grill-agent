@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Store } from "../../src/infrastructure/sqlite-store.js";
 import { Workspace } from "../../src/core/workspace.js";
-import { ResumeProfiles } from "../../src/core/resume-profiles.js";
+import { ResumeProfiles } from "../../src/core/resume/profiles.js";
 import { FormRuns } from "../../src/core/form-runs.js";
 test("自动计划只取已确认资料，检查真实回读、恢复进度并限制重试", async (t) => {
   const home = await mkdtemp(join(tmpdir(), "form-run-test-")),

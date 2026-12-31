@@ -5,12 +5,12 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Workspace } from "../../src/core/workspace.js";
 import { Store } from "../../src/infrastructure/sqlite-store.js";
-import { composerCommand } from "../../src/adapters/dsh/composer-command.js";
-import { nativeControls } from "../../src/adapters/dsh/controls.js";
+import { composerCommand } from "../../src/adapters/dsh/composer/command.js";
+import { nativeControls } from "../../src/adapters/dsh/bridge/controls.js";
 import {
   rememberInterruptedComposition, takeInterruptedComposition,
-} from "../../src/adapters/dsh/interrupted-composition.js";
-import { blankComposition, type CompositionInput } from "../../src/domain/resume-composition.js";
+} from "../../src/adapters/dsh/composer/interrupted-composition.js";
+import { blankComposition, type CompositionInput } from "../../src/domain/resume/composition.js";
 
 const draft: CompositionInput = {
   value: {...blankComposition(), skills: "React 组件开发", summary: "本地草稿中的测试内容"},
@@ -40,9 +40,9 @@ test("DSH 重新加载界面模块后，只有原页面与原会话能取回未�
   const page = {};
   const moduleFor = async (document: object, generation: number) => {
     Object.defineProperty(globalThis, "document", {configurable: true, value: document});
-    const url = new URL("../../src/adapters/dsh/interrupted-composition.ts", import.meta.url);
+    const url = new URL("../../src/adapters/dsh/composer/interrupted-composition.ts", import.meta.url);
     url.searchParams.set("generation", String(generation));
-    return import(url.href) as Promise<typeof import("../../src/adapters/dsh/interrupted-composition.js")>;
+    return import(url.href) as Promise<typeof import("../../src/adapters/dsh/composer/interrupted-composition.js")>;
   };
   t.after(() => {
     if (old) Object.defineProperty(globalThis, "document", old);

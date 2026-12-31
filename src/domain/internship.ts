@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { resumeSectionHeading } from "./resume-structure.js";
+import { resumeSectionHeading } from "./resume/structure.js";
 
 /** Only user-entered facts, never defaults taken from a JD. */
 export const internshipInput = z.strictObject({

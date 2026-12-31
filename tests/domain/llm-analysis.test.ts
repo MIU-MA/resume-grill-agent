@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mergeLlmResumeProfile, mergeLlmRiskAudit, mergeLlmJdGapAnalysis, mergeLlmInterviewGrill } from "../../src/domain/llm-analysis.js";
-import { parseResumeProfile } from "../../src/domain/resume-profile.js";
-import { auditResumeRisks } from "../../src/domain/resume-risk-audit.js";
+import { parseResumeProfile } from "../../src/domain/resume/profile.js";
+import { auditResumeRisks } from "../../src/domain/resume/risk-audit.js";
 import { analyzeJdGap } from "../../src/domain/jd-gap-analysis.js";
 import { buildInterviewGrill } from "../../src/domain/interview-grill.js";
 

@@ -1,5 +1,5 @@
 import type { Application, Job, Resume } from "../../../core/workspace.js";
-import type { TailoringPlan } from "../../../domain/resume-tailoring.js";
+import type { TailoringPlan } from "../../../domain/resume/tailoring.js";
 import type { Goal, SearchRun, Batch, Candidate } from "../../../core/tasks.js";
 export type Proposal = {
   id: string;

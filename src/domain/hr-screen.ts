@@ -1,10 +1,10 @@
-import { checkBossRequirements, classifyBossRecruitment, skillTerms } from "./boss-recruitment.js";
-import type { BossJobFacts } from "./boss-inspection.js";
+import { checkBossRequirements, classifyBossRecruitment, skillTerms } from "./boss/recruitment.js";
+import type { BossJobFacts } from "./boss/inspection.js";
 import { internshipFields, missingInternshipFields } from "./internship.js";
 import { screeningClauses, skillEvidence, skillGroups, experienceSections as experience, projectAction as action, negated } from "./hr-evidence.js";
-import { parseResumeStructure } from "./resume-structure.js";
-import { tailoringSections, tailoringChangeKey } from "./resume-tailoring.js";
-import { modelCanRewriteLine, rewriteFactProblem } from "./resume-tailoring-policy.js";
+import { parseResumeStructure } from "./resume/structure.js";
+import { tailoringSections, tailoringChangeKey } from "./resume/tailoring.js";
+import { modelCanRewriteLine, rewriteFactProblem } from "./resume/tailoring-policy.js";
 
 export type ScreeningJob = { role: string; jd: string; company: string; facts?: BossJobFacts };
 export const screenLabels = {

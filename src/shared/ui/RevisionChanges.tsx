@@ -1,8 +1,8 @@
-import type { TailoringPlan } from "../../domain/resume-tailoring.js";
+import type { TailoringPlan } from "../../domain/resume/tailoring.js";
 import {
   tailoringSections,
   tailoringChangeKey,
-} from "../../domain/resume-tailoring.js";
+} from "../../domain/resume/tailoring.js";
 
 export function RevisionChanges({
   text,

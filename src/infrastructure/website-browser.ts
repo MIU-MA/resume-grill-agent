@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { chromium, type BrowserContext, type Page } from "playwright-core";
 import type { WebsiteField, WebsitePage } from "../core/website-fill.js";
-import { requireCompanyWebsite } from "../domain/boss.js";
+import { requireCompanyWebsite } from "../domain/boss/contracts.js";
 import { formFieldSchema } from "../domain/form-fields.js";
 import { sourceUrlSchema } from "./careers/contracts.js";
 import { resolvePublicHost } from "./careers/public-page.js";

@@ -8,7 +8,7 @@ import { runInNewContext } from "node:vm";
 import { load, type Cheerio } from "cheerio";
 import type { Element } from "domhandler";
 import { Workspace } from "../../src/core/workspace.js";
-import { Boss } from "../../src/core/boss.js";
+import { Boss } from "../../src/core/boss/session.js";
 import { Store } from "../../src/infrastructure/sqlite-store.js";
 import { BossExecutor } from "../../src/infrastructure/boss-executor/index.js";
 import { allowedBossSearch, firstPageSearchUrl, type BossBrowserReader } from "../../src/infrastructure/boss-executor/boss-reader.js";

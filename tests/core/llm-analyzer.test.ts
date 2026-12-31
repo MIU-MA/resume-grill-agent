@@ -6,11 +6,11 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { Store } from "../../src/infrastructure/sqlite-store.js";
 import { Workspace } from "../../src/core/workspace.js";
-import { ResumeProfiles } from "../../src/core/resume-profiles.js";
-import { auditResumeRisks } from "../../src/domain/resume-risk-audit.js";
-import { parseResumeProfile } from "../../src/domain/resume-profile.js";
+import { ResumeProfiles } from "../../src/core/resume/profiles.js";
+import { auditResumeRisks } from "../../src/domain/resume/risk-audit.js";
+import { parseResumeProfile } from "../../src/domain/resume/profile.js";
 import type { LlmProvider } from "../../src/shared/llm-settings.js";
-import { restoreView } from "../../src/adapters/dsh/actions.js";
+import { restoreView } from "../../src/adapters/dsh/bridge/actions.js";
 
 async function fixture(t: TestContext, completeJson: LlmProvider["completeJson"]) {
   const home = await mkdtemp(join(tmpdir(), "resume-llm-test-"));

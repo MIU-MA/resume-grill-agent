@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { extname, win32 } from "node:path";
 import type { Job, Workspace } from "./workspace.js";
-import { ResumeProfiles } from "./resume-profiles.js";
+import { ResumeProfiles } from "./resume/profiles.js";
 import { sourceUrlSchema } from "../infrastructure/careers/contracts.js";
-import { requireCompanyWebsite } from "../domain/boss.js";
+import { requireCompanyWebsite } from "../domain/boss/contracts.js";
 
 /** Supplies source facts to the host's browser tools; never submits a form. */
 export async function applicationFormContext(

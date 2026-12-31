@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { Job, Workspace } from "./workspace.js";
 import { z } from "zod";
-import { isBossSource, requireCompanyWebsite } from "../domain/boss.js";
+import { isBossSource, requireCompanyWebsite } from "../domain/boss/contracts.js";
 import {
   discoverRecruitingPage,
   readRecruitingDetail,

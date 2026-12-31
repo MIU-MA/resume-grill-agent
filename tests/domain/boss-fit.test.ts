@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { screenRequirements } from "../../src/domain/hr-screen.js";
 import { bossDirectionList, bossDirectionOptions } from "../../src/domain/job-search.js";
-import { bossHardExclusion, groundedBossFit, prioritizeBossRows, reviewEvidence, resolveBossReview } from "../../src/domain/boss-fit.js";
+import { bossHardExclusion, groundedBossFit, prioritizeBossRows, reviewEvidence, resolveBossReview } from "../../src/domain/boss/fit.js";
 
 const job = { role: "前端开发实习生", company: "测试公司", jd: "使用 React 开发页面。要求每周到岗5天。" };
 const directions = ["前端开发实习生"];

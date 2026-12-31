@@ -9,7 +9,7 @@ import { renderPdf } from "../../src/infrastructure/documents.js";
 import {
   groundedTailoringSchema,
   tailoringSections,
-} from "../../src/domain/resume-tailoring.js";
+} from "../../src/domain/resume/tailoring.js";
 
 function summarize(samplesMs: number[]) {
   const sorted = [...samplesMs].sort((a, b) => a - b);

@@ -6,7 +6,7 @@ import {
   bossSkillEvidence,
   checkBossRequirements,
   classifyBossRecruitment,
-} from "../../src/domain/boss-recruitment.js";
+} from "../../src/domain/boss/recruitment.js";
 
 test("只有明确的招聘类型信号才确认类型，实习的届别限制不改变岗位类型", () => {
   const classify = classifyBossRecruitment;

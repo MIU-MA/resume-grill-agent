@@ -19,8 +19,8 @@ await build({
     __RESUME_SAMPLES__: JSON.stringify(samples),
     __RESUME_GRILL_VERSION__: JSON.stringify(version),
     __DS_CHAN__: JSON.stringify(`data:image/webp;base64,${portrait.toString("base64")}`),
-    __NATIVE_CSS__: JSON.stringify(await readFile("src/adapters/dsh/native.css", "utf8")),
-    __COMPOSER_CSS__: JSON.stringify((await readFile("src/adapters/dsh/composer.css", "utf8"))
+    __NATIVE_CSS__: JSON.stringify(await readFile("src/adapters/dsh/workbench/native.css", "utf8")),
+    __COMPOSER_CSS__: JSON.stringify((await readFile("src/adapters/dsh/composer/composer.css", "utf8"))
       .replace("__INTER_WOFF2__", inter.toString("base64"))),
     "process.env.NODE_ENV": '"production"',
   },

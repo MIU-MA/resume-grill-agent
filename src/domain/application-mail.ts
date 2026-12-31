@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ResumeProfileData } from "./resume-profile.js";
+import type { ResumeProfileData } from "./resume/profile.js";
 
 export const applicationMail = z
   .object({

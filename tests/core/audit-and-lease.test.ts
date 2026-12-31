@@ -6,7 +6,7 @@ import { join, dirname, basename } from "node:path";
 import { Store } from "../../src/infrastructure/sqlite-store.js";
 import { Workspace } from "../../src/core/workspace.js";
 import { Tasks } from "../../src/core/tasks.js";
-import { BossGroups, type BossGroup } from "../../src/core/boss-groups.js";
+import { BossGroups, type BossGroup } from "../../src/core/boss/groups.js";
 import { operations } from "../../src/core/operations.js";
 import { withTrace } from "../../src/shared/telemetry.js";
 

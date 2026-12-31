@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { BossInspection } from "../../domain/boss-inspection.js";
+import type { BossInspection } from "../../domain/boss/inspection.js";
 
 // Serialized into the selected job page. Read DOM only; never click, type or read chat messages.
 export function readBossDetailDocument() {

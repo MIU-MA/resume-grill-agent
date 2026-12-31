@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { findBossImageInput } from "./boss-delivery-dom.js";
 import { EgoCdpSocket } from "./ego-cdp-connection.js";
 import { ChromiumCdpSocket } from "./chromium-cdp-connection.js";
-import type { BossBrowserBackend } from "../../domain/boss.js";
+import type { BossBrowserBackend } from "../../domain/boss/contracts.js";
 
 type TargetInfo = {
   targetId: string;

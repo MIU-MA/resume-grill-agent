@@ -7,9 +7,9 @@ import {
   type ContactKey,
   type ProfileExperience,
   type ResumeProfileData,
-} from "./resume-profile.js";
-import { parseResumeStructure } from "./resume-structure.js";
-import type { ResumeRiskReport } from "./resume-risk-audit.js";
+} from "./resume/profile.js";
+import { parseResumeStructure } from "./resume/structure.js";
+import type { ResumeRiskReport } from "./resume/risk-audit.js";
 import { supportsFrontendClaim, type CapabilityEvidence, type JdGapAnalysis } from "./jd-gap-analysis.js";
 import type { InterviewGrillPlan } from "./interview-grill.js";
 

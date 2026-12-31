@@ -9,27 +9,27 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Store } from "../../src/infrastructure/sqlite-store.js";
 import { Workspace } from "../../src/core/workspace.js";
 import { mount } from "../../src/adapters/dsh/host.js";
-import { nativeControls } from "../../src/adapters/dsh/controls.js";
-import { humanAction, cardAction, restoreView } from "../../src/adapters/dsh/actions.js";
-import { turnCardSelector, viewReference } from "../../src/adapters/dsh/card-model.js";
-import { rememberPage, rememberedPage } from "../../src/adapters/dsh/workbench-state.js";
+import { nativeControls } from "../../src/adapters/dsh/bridge/controls.js";
+import { humanAction, cardAction, restoreView } from "../../src/adapters/dsh/bridge/actions.js";
+import { turnCardSelector, viewReference } from "../../src/adapters/dsh/bridge/card-model.js";
+import { rememberPage, rememberedPage } from "../../src/adapters/dsh/workbench/state.js";
 import { Tasks } from "../../src/core/tasks.js";
-import { batchView, bossView, resumeView, reviewView, workspaceView } from "../../src/adapters/dsh/views.js";
-import { BossWorkbench } from "../../src/adapters/dsh/BossWorkbench.js";
-import { JobRevision } from "../../src/adapters/dsh/JobRevision.js";
-import { ResumeDocument } from "../../src/adapters/dsh/ResumeDocument.js";
-import { WorkspaceOverview } from "../../src/adapters/dsh/WorkspaceOverview.js";
-import { ApplicationHistory } from "../../src/adapters/dsh/ApplicationHistory.js";
-import { JobMailCompose } from "../../src/adapters/dsh/JobMailCompose.js";
-import { SearchGoals } from "../../src/adapters/dsh/SearchGoals.js";
-import { CareerBrowser, CareerReadResult } from "../../src/adapters/dsh/CareerBrowser.js";
+import { batchView, bossView, resumeView, reviewView, workspaceView } from "../../src/adapters/dsh/bridge/views.js";
+import { BossWorkbench } from "../../src/adapters/dsh/boss/BossWorkbench.js";
+import { JobRevision } from "../../src/adapters/dsh/jobs/JobRevision.js";
+import { ResumeDocument } from "../../src/adapters/dsh/resume/ResumeDocument.js";
+import { WorkspaceOverview } from "../../src/adapters/dsh/workbench/WorkspaceOverview.js";
+import { ApplicationHistory } from "../../src/adapters/dsh/applications/ApplicationHistory.js";
+import { JobMailCompose } from "../../src/adapters/dsh/applications/JobMailCompose.js";
+import { SearchGoals } from "../../src/adapters/dsh/jobs/SearchGoals.js";
+import { CareerBrowser, CareerReadResult } from "../../src/adapters/dsh/jobs/CareerBrowser.js";
 import { careerResourceCache, extractCareerEmails } from "../../src/infrastructure/careers/public-page.js";
 import { operations } from "../../src/core/operations.js";
-import { ResumeProfiles } from "../../src/core/resume-profiles.js";
+import { ResumeProfiles } from "../../src/core/resume/profiles.js";
 import {
   activeCapabilities,
   NativeConfig,
-} from "../../src/adapters/dsh/config.js";
+} from "../../src/adapters/dsh/settings/config.js";
 
 async function setup(t: any) {
   const home = await mkdtemp(join(tmpdir(), "resume-dsh-test-")),

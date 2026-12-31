@@ -7,12 +7,12 @@ import {
   bossUrl,
   type BossBrowserBackend,
   type BossBrowserChoice,
-} from "../../domain/boss.js";
-import type { BossJob, BossJobRead } from "../../domain/boss-search.js";
+} from "../../domain/boss/contracts.js";
+import type { BossJob, BossJobRead } from "../../domain/boss/search.js";
 import { BossBrowserReader } from "./boss-reader.js";
 import { createBossBatch } from "./boss-batch.js";
 import { inspectBossDetail } from "./boss-inspection.js";
-import { BossDetailError } from "../../domain/boss-inspection.js";
+import { BossDetailError } from "../../domain/boss/inspection.js";
 import { readBossJobList, type BossListWindow } from "./boss-job-list.js";
 
 type Page = NonNullable<Awaited<ReturnType<BossBrowserReader["openBossPage"]>>>;

@@ -4,7 +4,7 @@ import { applicationFormContext } from "./application-forms.js";
 import { FormRuns } from "./form-runs.js";
 import type { Workspace } from "./workspace.js";
 import type { FormField } from "../domain/form-fields.js";
-import { requireCompanyWebsite } from "../domain/boss.js";
+import { requireCompanyWebsite } from "../domain/boss/contracts.js";
 import { sourceUrlSchema } from "../infrastructure/careers/contracts.js";
 
 export type WebsiteField = {

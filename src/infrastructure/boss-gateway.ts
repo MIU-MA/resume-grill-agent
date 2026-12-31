@@ -1,4 +1,4 @@
-import { BossDetailError } from "../domain/boss-inspection.js";
+import { BossDetailError } from "../domain/boss/inspection.js";
 
 /** Narrow client to the existing local executor. No arbitrary CDP or shell calls. */
 export class BossGateway {

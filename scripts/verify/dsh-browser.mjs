@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
 import { mount } from "../../dist/adapters/dsh/host.js";
-import { ResumeProfiles } from "../../dist/core/resume-profiles.js";
+import { ResumeProfiles } from "../../dist/core/resume/profiles.js";
 import { WebsiteFill } from "../../dist/core/website-fill.js";
 import { Workspace } from "../../dist/core/workspace.js";
 import { Store } from "../../dist/infrastructure/sqlite-store.js";

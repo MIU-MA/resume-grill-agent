@@ -1,22 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { NativeView } from "./views.js";
-import { ApplicationReview } from "./ApplicationReview.js";
-import { JobMailCompose } from "./JobMailCompose.js";
-import { CareerReadResult } from "./CareerBrowser.js";
-import { nativeCommandError, nativeControls, type ReadResumeImage, type ReadBossProgress } from "./controls.js";
-import { liveBossRun } from "../../domain/boss-strategy.js";
-import { watchBossProgress } from "./boss-progress.js";
-import { bossChatIntent } from "./boss-chat-intent.js";
-import { notifyWorkspaceChanged, onWorkspaceChanged } from "./updates.js";
-import { ResumeDocument } from "./ResumeDocument.js";
-import { BossWorkbench } from "./BossWorkbench.js";
-import { bossUrl, isBossSource } from "../../domain/boss.js";
-import { ResumeProfileEditor } from "./ResumeProfileEditor.js";
-import { JobRevision } from "./JobRevision.js";
-import { registerWorkbench } from "./workbench.js";
+import type { NativeView } from "./bridge/views.js";
+import { ApplicationReview } from "./applications/ApplicationReview.js";
+import { JobMailCompose } from "./applications/JobMailCompose.js";
+import { CareerReadResult } from "./jobs/CareerBrowser.js";
+import { nativeCommandError, nativeControls, type ReadResumeImage, type ReadBossProgress } from "./bridge/controls.js";
+import { liveBossRun } from "../../domain/boss/strategy.js";
+import { watchBossProgress } from "./boss/progress.js";
+import { bossChatIntent } from "./boss/chat-intent.js";
+import { notifyWorkspaceChanged, onWorkspaceChanged } from "./bridge/updates.js";
+import { ResumeDocument } from "./resume/ResumeDocument.js";
+import { BossWorkbench } from "./boss/BossWorkbench.js";
+import { bossUrl, isBossSource } from "../../domain/boss/contracts.js";
+import { ResumeProfileEditor } from "./resume/ResumeProfileEditor.js";
+import { JobRevision } from "./jobs/JobRevision.js";
+import { registerWorkbench } from "./workbench/Workbench.js";
 import { RevisionChanges } from "../../shared/ui/RevisionChanges.js";
 import { formatSalaryRange } from "../../shared/ui/SalaryRangeFields.js";
-import { turnCardSelector, viewReference } from "./card-model.js";
+import { turnCardSelector, viewReference } from "./bridge/card-model.js";
 import { hasCapability } from "../../shared/capabilities.js";
 import {
   applicationStatusLabel,

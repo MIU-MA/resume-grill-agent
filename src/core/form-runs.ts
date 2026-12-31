@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Workspace } from "./workspace.js";
 import { applicationFormContext } from "./application-forms.js";
-import { requireCompanyWebsite } from "../domain/boss.js";
+import { requireCompanyWebsite } from "../domain/boss/contracts.js";
 import {
   formFieldSchema,
   matchFormField,

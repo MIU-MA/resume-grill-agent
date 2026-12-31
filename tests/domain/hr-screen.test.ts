@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { atsReadability, rankMasters, recommendedMaster, screenRequirements } from "../../src/domain/hr-screen.js";
-import { bossResponseStats } from "../../src/domain/boss-response.js";
+import { bossResponseStats } from "../../src/domain/boss/response.js";
 
 const job = {role:"前端开发实习生",company:"样本",jd:"熟悉 React / TypeScript，具备前端性能优化经验。每周到岗 4 天。Vue 优先。"};
 const text = "实习生\n项目经历\n使用 React 和 TypeScript 开发聊天页面。\n技能\n性能优化、React";

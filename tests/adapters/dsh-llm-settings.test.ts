@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { nativeLlm } from "../../src/adapters/dsh/llm-settings.js";
+import { nativeLlm } from "../../src/adapters/dsh/settings/native-llm.js";
 import { defaultLlmSettings, llmCredentialRef, type LlmSettings } from "../../src/shared/llm-settings.js";
-import { NativeConfig } from "../../src/adapters/dsh/config.js";
+import { NativeConfig } from "../../src/adapters/dsh/settings/config.js";
 
 test("native settings register separately, watch endpoint changes and revoke removed credentials", async () => {
   let value: LlmSettings = { ...defaultLlmSettings }, watch!: () => Promise<void>, changed!: () => Promise<void>;

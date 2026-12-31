@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { FormRuns, type FormRun } from "../../src/core/form-runs.js";
 import { operations } from "../../src/core/operations.js";
 import { ApplicationFollowups } from "../../src/core/application-followups.js";
-import { ResumeProfiles } from "../../src/core/resume-profiles.js";
+import { ResumeProfiles } from "../../src/core/resume/profiles.js";
 import { WebsiteFill, type WebsiteField } from "../../src/core/website-fill.js";
 import { Workspace } from "../../src/core/workspace.js";
 import { Store } from "../../src/infrastructure/sqlite-store.js";

@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import type { Application, Job, Workspace } from "./workspace.js";
-import type { BossDelivery } from "./boss-deliveries.js";
-import { bossResponseStats } from "../domain/boss-response.js";
-import { requireCompanyWebsite } from "../domain/boss.js";
+import type { BossDelivery } from "./boss/deliveries.js";
+import { bossResponseStats } from "../domain/boss/response.js";
+import { requireCompanyWebsite } from "../domain/boss/contracts.js";
 import { sourceUrlSchema } from "../infrastructure/careers/contracts.js";
 
 export const followupChannel = z.enum(["boss", "mail", "website"]);

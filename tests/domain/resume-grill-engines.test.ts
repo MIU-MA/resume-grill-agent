@@ -3,16 +3,16 @@ import assert from "node:assert/strict";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, dirname, basename } from "node:path";
-import { auditResumeRisks } from "../../src/domain/resume-risk-audit.js";
+import { auditResumeRisks } from "../../src/domain/resume/risk-audit.js";
 import { analyzeJdGap } from "../../src/domain/jd-gap-analysis.js";
 import {
   groundedTailoringSchema,
   tailoringSections,
-} from "../../src/domain/resume-tailoring.js";
+} from "../../src/domain/resume/tailoring.js";
 import { Store } from "../../src/infrastructure/sqlite-store.js";
 import { Workspace } from "../../src/core/workspace.js";
-import { ResumeGrillService } from "../../src/core/resume-grill.js";
-import { humanAction } from "../../src/adapters/dsh/actions.js";
+import { ResumeGrillService } from "../../src/core/resume/analysis.js";
+import { humanAction } from "../../src/adapters/dsh/bridge/actions.js";
 import { startPanel } from "../../src/adapters/panel/server.js";
 
 test("反吹牛体检检出夸大主导度、绝对指标与无上下文术语，且对带实证基线描述不误杀", () => {

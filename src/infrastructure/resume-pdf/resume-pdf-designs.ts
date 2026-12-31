@@ -1,6 +1,6 @@
 import { rgb, pushGraphicsState, popGraphicsState, setTextRenderingMode, setLineWidth, type PDFDocument, type PDFPage, type PDFFont, type RGB } from 'pdf-lib'
 import type { PdfPhotoBox } from './resume-photo.js'
-import type { ResumeTemplateId } from '../../domain/resume-template.js'
+import type { ResumeTemplateId } from '../../domain/resume/template.js'
 import type { RESUME_PAGE, ResumePdfArtifact } from './resume-pdf.js'
 import type { resumePdfSource } from './resume-pdf-offsets.js'
 import { resumeEntries, resumeEntryColumns, resumeLayoutParagraphs, type ResumeLayoutParagraph } from './resume-pdf-entries.js'

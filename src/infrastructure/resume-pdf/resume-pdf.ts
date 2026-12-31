@@ -1,5 +1,5 @@
 import { PDFDocument } from "pdf-lib";
-import type { ResumePhoto, ResumeTemplateId } from "../../domain/resume-template.js";
+import type { ResumePhoto, ResumeTemplateId } from "../../domain/resume/template.js";
 import { embedResumeFont } from "../documents.js";
 import { resumePdfSource } from "./resume-pdf-offsets.js";
 import { drawResumePhoto } from "./resume-photo.js";

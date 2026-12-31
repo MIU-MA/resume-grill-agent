@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { importStagedResume } from "../../src/adapters/dsh/resume-upload.js";
+import { importStagedResume } from "../../src/adapters/dsh/resume/import-upload.js";
 test("简历上传只使用当前会话的凭据，校验附件后导入本机路径", async () => {
   let imports = 0;
   const ref = { name: "简历.txt", bytes: 3, attachmentId: "sha256:test" };

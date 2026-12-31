@@ -1,5 +1,5 @@
-import { skillFamily, skillTerms } from "./boss-recruitment.js";
-import { resumeSectionHeading } from "./resume-structure.js";
+import { skillFamily, skillTerms } from "./boss/recruitment.js";
+import { resumeSectionHeading } from "./resume/structure.js";
 
 const optional = /优先|加分|更佳|可放宽|不限|非必[须需]|非硬性|不强制|不要求|无需|不作要求|有兴趣|有热情|有强烈兴趣|nice to have|prefer(?:red|able)?\b/i;
 export const projectAction = /搭建|使用|采用|基于|用.{1,18}开发|负责|实现|重构|维护|构建|完成|设计|解决|降低|降至|缩短|开发了|接入|参与|编写|调试|部署|集成|封装|优化了|built|implemented|developed|designed|using/i;

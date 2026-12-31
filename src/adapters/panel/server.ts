@@ -15,7 +15,7 @@ import { packageRoot } from "../../shared/package-paths.js";
 import { z } from "zod";
 import { Workspace } from "../../core/workspace.js";
 import { Tasks, type Goal, type Batch } from "../../core/tasks.js";
-import { ResumeGrillService } from "../../core/resume-grill.js";
+import { ResumeGrillService } from "../../core/resume/analysis.js";
 import { withTrace } from "../../shared/telemetry.js";
 import { mailSendingEnabled } from "../../infrastructure/smtp.js";
 

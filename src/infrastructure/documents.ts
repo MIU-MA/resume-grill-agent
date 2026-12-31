@@ -4,7 +4,7 @@ import { packageRoot } from "../shared/package-paths.js";
 import { PDFDocument, rgb } from "pdf-lib";
 import fontkit from "@pdf-lib/fontkit";
 import { createFont } from "fonteditor-core";
-import { resumeSectionHeading } from "../domain/resume-structure.js";
+import { resumeSectionHeading } from "../domain/resume/structure.js";
 import { recognizeResumePage } from "./pdf-ocr.js";
 
 export async function openPdf(bytes: Uint8Array) {

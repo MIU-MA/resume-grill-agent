@@ -11,18 +11,18 @@ import {
   directMailDraft,
   type ApplicationMail,
 } from "../domain/application-mail.js";
-import { parseResumeProfile } from "../domain/resume-profile.js";
-import { ResumeProfiles } from "./resume-profiles.js";
-import { ResumeComposer } from "./resume-composer.js";
+import { parseResumeProfile } from "../domain/resume/profile.js";
+import { ResumeProfiles } from "./resume/profiles.js";
+import { ResumeComposer } from "./resume/composer.js";
 import {
   tailoringSections,
   tailoringRequirements,
   groundedTailoringSchema,
   tailoredOriginalResumeText,
   tailoringChangeKey,
-} from "../domain/resume-tailoring.js";
+} from "../domain/resume/tailoring.js";
 import { LlmResumeAnalyzer, type AnalysisOptions } from "./llm-analyzer.js";
-import { ResumeGrillService } from "./resume-grill.js";
+import { ResumeGrillService } from "./resume/analysis.js";
 import type { LlmProvider } from "../shared/llm-settings.js";
 import { buildInterviewGrill } from "../domain/interview-grill.js";
 

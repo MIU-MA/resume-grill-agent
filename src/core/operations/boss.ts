@@ -1,14 +1,14 @@
 import type { Workspace } from "../workspace.js";
 import { operationModule, type OperationModule } from "./module.js";
 import { z } from "zod";
-import { Boss } from "../boss.js";
+import { Boss } from "../boss/session.js";
 import { ApplicationFollowups } from "../application-followups.js";
-import { BossAutopilot, bossRunProgress } from "../boss-autopilot.js";
-import { BossDeliveries } from "../boss-deliveries.js";
-import { BossGroups } from "../boss-groups.js";
-import { BossShortlists } from "../boss-shortlists.js";
-import { bossBatchLimit } from "../../domain/boss.js";
-import { bossRecruitmentFilter } from "../../domain/boss-recruitment.js";
+import { BossAutopilot, bossRunProgress } from "../boss/autopilot.js";
+import { BossDeliveries } from "../boss/deliveries.js";
+import { BossGroups } from "../boss/groups.js";
+import { BossShortlists } from "../boss/shortlists.js";
+import { bossBatchLimit } from "../../domain/boss/contracts.js";
+import { bossRecruitmentFilter } from "../../domain/boss/recruitment.js";
 import { salaryFilter } from "../../domain/salary.js";
 
 export function bossOperations(workspace: Workspace): OperationModule {

@@ -6,7 +6,7 @@ import { join, dirname, basename } from "node:path";
 import { Store } from "../../src/infrastructure/sqlite-store.js";
 import { Workspace } from "../../src/core/workspace.js";
 import { renderPdf, readResume } from "../../src/infrastructure/documents.js";
-import { tailoringSections } from "../../src/domain/resume-tailoring.js";
+import { tailoringSections } from "../../src/domain/resume/tailoring.js";
 import { resumeImages } from "../../src/infrastructure/resume-images.js";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { PDFDocument } from "pdf-lib";

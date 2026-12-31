@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { experienceKinds, experienceLimit, type ResumeProfileData } from "./resume-profile.js";
+import { experienceKinds, experienceLimit, type ResumeProfileData } from "./resume/profile.js";
 export const formFieldSchema = z
   .object({
     uid: z.string().min(1).max(100),

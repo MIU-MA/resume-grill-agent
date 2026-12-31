@@ -5,7 +5,7 @@ import { join, dirname, basename } from "node:path";
 import { tmpdir } from "node:os";
 import { Workspace } from "../../src/core/workspace.js";
 import { Store } from "../../src/infrastructure/sqlite-store.js";
-import { humanAction } from "../../src/adapters/dsh/actions.js";
+import { humanAction } from "../../src/adapters/dsh/bridge/actions.js";
 import { operations } from "../../src/core/operations.js";
 import { Tasks } from "../../src/core/tasks.js";
 
