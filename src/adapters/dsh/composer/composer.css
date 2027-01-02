@@ -159,10 +159,10 @@
 .rg-native .rg-composer .resume-template-preview-status { display: flex; min-height: 260px; height: 100%; flex-direction: column; justify-content: center; align-items: center; gap: 12px; text-align: center; font-size: var(--text-meta); color: var(--color-text-secondary); }
 .rg-native .rg-composer .resume-template-dialog-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; flex: none; padding: 14px 24px; border-top: 1px solid var(--color-line); background: var(--color-surface); }
 .rg-native .rg-composer .resume-template-dialog-footer > span { margin-right: auto; color: var(--color-text-tertiary); font-size: var(--text-meta); }
-@media (max-width: 700px) {
+@media (max-width: 700px), (max-height: 599px) {
   .rg-native .rg-composer .resume-template-picker { gap: 8px; padding: 8px 16px; }
   .rg-native .rg-composer .resume-template-hint { display: none; }
-  .rg-native .rg-composer .resume-template-dialog { width: calc(100vw - 16px); height: calc(100dvh - 24px); }
+  .rg-native .rg-composer .resume-template-dialog { width: min(1120px, calc(100vw - 16px)); height: calc(100dvh - 24px); }
   .rg-native .rg-composer .resume-template-dialog-header { padding: 14px 16px; }
   .rg-native .rg-composer .resume-template-dialog-body { grid-template-columns: minmax(0, 1fr); grid-template-rows: 142px minmax(0, 1fr); }
   .rg-native .rg-composer .resume-template-options { display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden; padding: 12px; }
@@ -197,3 +197,37 @@
 .rg-native .rg-composer .rg-pdf-page { min-height: 0; min-width: 0; flex: 1; overflow: auto; overscroll-behavior: contain; padding: 4px; }
 .rg-native .rg-composer .rg-pdf-page img { display: block; max-width: none; height: auto; margin: 0 auto; border: 1px solid var(--color-line-strong); background: white; }
 .rg-native .rg-composer .rg-pdf-page p { margin-top: 8px; text-align: center; font-size: var(--text-meta); color: var(--color-text-tertiary); }
+
+/* Keep the preview and its controls usable in short windows. */
+@media (max-height: 599px) {
+  .rg-native .rg-composer .rg-compose-header,
+  .rg-native .rg-composer .rg-compose-footer { padding: 6px 12px; gap: 6px; }
+  .rg-native .rg-composer .rg-compose-header p { margin-top: 0; font-size: var(--text-meta); }
+  .rg-native .rg-composer .rg-compose-body { padding: 10px 12px; }
+  .rg-native .rg-composer .resume-template-dialog { height: calc(100dvh - 16px); }
+  .rg-native .rg-composer .resume-template-dialog-header,
+  .rg-native .rg-composer .resume-template-dialog-footer { align-items: center; padding: 4px 12px; }
+  .rg-native .rg-composer .resume-template-dialog-header p,
+  .rg-native .rg-composer .rg-pdf-zoom span:last-child { display: none; }
+  .rg-native .rg-composer .resume-template-preview-heading { padding: 4px 10px; }
+  .rg-native .rg-composer .resume-template-preview-pages { padding: 4px; }
+  .rg-native .rg-composer .resume-template-preview-status { min-height: min-content; }
+}
+@media (max-height: 599px) and (min-width: 500px) {
+  .rg-native .rg-composer .resume-template-dialog-body { grid-template-columns: 160px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+  .rg-native .rg-composer .resume-template-options { flex-direction: column; gap: 6px; padding: 6px; overflow: hidden auto; }
+  .rg-native .rg-composer .resume-template-option { flex: none; }
+  .rg-native .rg-composer .resume-template-preview { border-top: 0; border-left: 1px solid var(--color-line); }
+  .rg-native .rg-composer .resume-template-dialog-footer > span { width: auto; }
+}
+@media (max-height: 599px) and (max-width: 499px) {
+  .rg-native .rg-composer .resume-template-dialog-body { grid-template-rows: 54px minmax(0, 1fr); }
+  .rg-native .rg-composer .resume-template-options { gap: 6px; padding: 4px 8px; }
+  .rg-native .rg-composer .resume-template-option { flex: none; padding: 4px 8px; }
+  .rg-native .rg-composer .resume-template-option > img { width: 24px; }
+  .rg-native .rg-composer .resume-template-option small { display: none; }
+  .rg-native .rg-composer .resume-template-check { top: 0; left: 0; }
+}
+@media (max-height: 359px) and (max-width: 499px) {
+  .rg-native .rg-composer .resume-template-dialog-footer > span { display: none; }
+}

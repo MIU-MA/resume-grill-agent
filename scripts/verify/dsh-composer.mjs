@@ -107,10 +107,21 @@ export async function verifyResumeComposer({page, full, store, workspace, output
   await button(picker, "预览中文 Typst模板").click();
   const image = picker.getByRole("img", {name:"简历 PDF 第 1 页"});
   await image.evaluate(img => img.decode(), undefined, {timeout: 30000});
-  await button(picker, "放大简历预览").click();
-  await picker.getByText("110%", {exact: true}).waitFor();
-  await button(picker, "适应宽度").click();
-  await picker.getByText("100%", {exact: true}).waitFor();
+  const sizes = [{width: 568, height: 320}, {width: 320, height: 320}, {width: 390, height: 844}, page.viewportSize()];
+  for (const size of sizes) {
+    await page.setViewportSize(size);
+    const visible = await picker.getByLabel("简历预览画布").evaluate(canvas => {
+      const box = canvas.getBoundingClientRect();
+      return box.height >= 80 && canvas.contains(document.elementFromPoint(
+        box.x + box.width / 2, box.y + box.height / 2,
+      ));
+    });
+    assert.ok(visible, `${size.width}×${size.height} 下模板列表和底栏不能遮挡简历预览`);
+    await button(picker, "放大简历预览").click({timeout: 5000});
+    await picker.getByText("110%", {exact: true}).waitFor();
+    await button(picker, "适应宽度").click({timeout: 5000});
+    await picker.getByText("100%", {exact: true}).waitFor();
+  }
   await picker.screenshot({path: join(output, "dsh-template-preview.png")});
   assert.equal(store.list("resume").length, count, "预览不应创建简历");
   await button(picker, "使用中文 Typst模板").click();
